@@ -2,7 +2,7 @@
 {
     public class Patient
     {
-        public int Id { get; set; }
+        public int? Id { get; set; }
         public string FirstName { get; set; } = string.Empty;
         public string LastName { get; set; } = string.Empty;
         public string Embg { get; set; } = string.Empty;

@@ -1,12 +1,13 @@
 using OrdinacijaAPI.Models;
 using OrdinacijaAPI.Repositories;
-//using OrdinacijaAPI.Services;
+using OrdinacijaAPI.Repositories;
 
 var builder = WebApplication.CreateBuilder(args);
 // 1. Регистрирајте ги репозиториумите со соодветните класи
 builder.Services.AddScoped<IAppointmentRepository, AppointmentRepository>();
 builder.Services.AddScoped<IPatientRepository, PatientRepository>();
 builder.Services.AddScoped<IDoctorRepository, DoctorRepository>();
+builder.Services.AddScoped<IUserRepository, UserRepository>();
 
 // Add services to the container.
 builder.Services.AddControllers();

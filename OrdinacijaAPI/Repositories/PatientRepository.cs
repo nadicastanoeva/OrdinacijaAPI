@@ -93,7 +93,7 @@ namespace OrdinacijaAPI.Repositories
                     cmd.Parameters.AddWithValue("@Email", patient.Email);
 
                     await cmd.ExecuteNonQueryAsync();
-                    return patient.Id;
+                    return (int)patient.Id;
                 }
             }
         }
