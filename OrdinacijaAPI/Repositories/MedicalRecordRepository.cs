@@ -113,5 +113,37 @@ namespace OrdinacijaAPI.Repositories
             }
             return records;
         }
+
+        public async Task<IEnumerable<MedicalRecord>> GetByPatientIdAsync(int patientId)
+        {
+            var records = new List<MedicalRecord>();
+            using var connection = new FbConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var query = @"SELECT ID, APPOINTMENT_ID, PATIENT_ID, DOCTOR_ID, ANAMNESIS, DIAGNOSIS, THERAPY, RECORD_DATE 
+                  FROM MEDICAL_RECORDS 
+                  WHERE PATIENT_ID = @PatientId AND IS_DELETED = 0 
+                  ORDER BY RECORD_DATE DESC";
+
+            using var command = new FbCommand(query, connection);
+            command.Parameters.AddWithValue("@PatientId", patientId);
+
+            using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                records.Add(new MedicalRecord
+                {
+                    Id = reader.GetInt32(0),
+                    AppointmentId = reader.GetInt32(1),
+                    PatientId = reader.GetInt32(2),
+                    DoctorId = reader.GetInt32(3),
+                    Anamnesis = reader.IsDBNull(4) ? "" : reader.GetString(4),
+                    Diagnosis = reader.IsDBNull(5) ? "" : reader.GetString(5),
+                    Therapy = reader.IsDBNull(6) ? "" : reader.GetString(6),
+                    RecordDate = reader.GetDateTime(7)
+                });
+            }
+            return records;
+        }
     }
 }

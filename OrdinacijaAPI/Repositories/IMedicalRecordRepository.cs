@@ -8,5 +8,6 @@ namespace OrdinacijaAPI.Repositories
         Task<MedicalRecord?> GetByIdAsync(int id);
         Task<MedicalRecord?> GetByAppointmentIdAsync(int appointmentId);
         Task<bool> AddAsync(MedicalRecord record);
+        Task<IEnumerable<MedicalRecord>> GetByPatientIdAsync(int patientId);
     }
 }

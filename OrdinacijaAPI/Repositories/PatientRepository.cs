@@ -81,19 +81,20 @@ namespace OrdinacijaAPI.Repositories
             {
                 await conn.OpenAsync();
 
-                string sql = "INSERT INTO PATIENTS (ID, FIRSTNAME, LASTNAME, EMBG, PHONE, EMAIL) VALUES (@Id, @FirstName, @LastName, @Embg, @Phone, @Email)";
+                string sql = @"INSERT INTO PATIENTS (FIRSTNAME, LASTNAME, EMBG, PHONE, EMAIL) 
+                      VALUES (@FirstName, @LastName, @Embg, @Phone, @Email) 
+                      RETURNING ID;";
 
                 using (var cmd = new FbCommand(sql, conn))
                 {
-                    cmd.Parameters.AddWithValue("@Id", patient.Id);
                     cmd.Parameters.AddWithValue("@FirstName", patient.FirstName);
                     cmd.Parameters.AddWithValue("@LastName", patient.LastName);
                     cmd.Parameters.AddWithValue("@Embg", patient.Embg);
-                    cmd.Parameters.AddWithValue("@Phone", patient.Phone);
-                    cmd.Parameters.AddWithValue("@Email", patient.Email);
+                    cmd.Parameters.AddWithValue("@Phone", patient.Phone ?? (object)DBNull.Value);
+                    cmd.Parameters.AddWithValue("@Email", patient.Email ?? (object)DBNull.Value);
 
-                    await cmd.ExecuteNonQueryAsync();
-                    return (int)patient.Id;
+                    var newId = await cmd.ExecuteScalarAsync();
+                    return Convert.ToInt32(newId);
                 }
             }
         }

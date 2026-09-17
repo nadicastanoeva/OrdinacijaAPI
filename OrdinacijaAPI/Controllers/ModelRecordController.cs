@@ -70,5 +70,12 @@ namespace OrdinacijaAPI.Controllers
 
             return BadRequest("Failed to save medical record.");
         }
+
+        [HttpGet("patient/{patientId}")]
+        public async Task<IActionResult> GetByPatientId(int patientId)
+        {
+            var records = await _medicalRecordRepository.GetByPatientIdAsync(patientId);
+            return Ok(records);
+        }
     }
 }
