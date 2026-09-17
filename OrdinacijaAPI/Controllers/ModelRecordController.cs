@@ -4,46 +4,71 @@ using OrdinacijaAPI.Repositories;
 
 namespace OrdinacijaAPI.Controllers
 {
-    [ApiController]
     [Route("api/[controller]")]
+    [ApiController]
+    [Produces("application/json")]
     public class MedicalRecordController : ControllerBase
     {
-        private readonly IMedicalRecordRepository _repository;
+        private readonly IMedicalRecordRepository _medicalRecordRepository;
         private readonly IAppointmentRepository _appointmentRepository;
 
         public MedicalRecordController(
-            IMedicalRecordRepository repository,
+            IMedicalRecordRepository medicalRecordRepository,
             IAppointmentRepository appointmentRepository)
         {
-            _repository = repository;
+            _medicalRecordRepository = medicalRecordRepository;
             _appointmentRepository = appointmentRepository;
         }
 
-        [HttpGet("{id:int}")]
+        // GET: api/MedicalRecord
+        [HttpGet]
+        [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(IEnumerable<MedicalRecord>))]
+        public async Task<IActionResult> GetAll()
+        {
+            var records = await _medicalRecordRepository.GetAllAsync();
+            return Ok(records);
+        }
+
+        // GET: api/MedicalRecord/5
+        [HttpGet("{id}")]
         public async Task<IActionResult> GetById(int id)
         {
-            var record = await _repository.GetByIdAsync(id);
+            var record = await _medicalRecordRepository.GetByIdAsync(id);
             if (record == null) return NotFound();
             return Ok(record);
         }
 
-        [HttpGet("appointment/{appointmentId:int}")]
+        // GET: api/MedicalRecord/appointment/5
+        [HttpGet("appointment/{appointmentId}")]
         public async Task<IActionResult> GetByAppointmentId(int appointmentId)
         {
-            var record = await _repository.GetByAppointmentIdAsync(appointmentId);
+            var record = await _medicalRecordRepository.GetByAppointmentIdAsync(appointmentId);
             if (record == null) return NotFound();
             return Ok(record);
         }
 
+        // POST: api/MedicalRecord
         [HttpPost]
         public async Task<IActionResult> Create([FromBody] MedicalRecord model)
         {
-            if (model == null) return BadRequest("Invalid model");
+            if (!ModelState.IsValid)
+                return BadRequest(ModelState);
 
-            var success = await _repository.AddAsync(model);
-            if (!success) return StatusCode(500, "Could not save record");
+            var success = await _medicalRecordRepository.AddAsync(model);
+            if (success)
+            {
+                // da se azurira terminot i statusot vo completed
+                var appointment = await _appointmentRepository.GetByIdAsync(model.AppointmentId);
+                if (appointment != null)
+                {
+                    appointment.Status = "Completed";
+                    await _appointmentRepository.UpdateAsync(appointment);
+                }
 
-            return Ok(new { success = true });
+                return Ok(new { message = "Medical record saved successfully and appointment completed." });
+            }
+
+            return BadRequest("Failed to save medical record.");
         }
     }
 }

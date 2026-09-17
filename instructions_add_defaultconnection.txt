@@ -1,0 +1,13 @@
+Add this to your appsettings.json (or appropriate environment-specific config):
+
+{
+  "ConnectionStrings": {
+	"DefaultConnection": "Server=YOUR_SERVER;Database=YOUR_DB;User Id=USER;Password=PASSWORD;TrustServerCertificate=True;"
+  }
+}
+
+Notes:
+- Replace the connection string value with your real value.
+- Ensure appsettings.json is included in the output (Copy to Output Directory) or that Program.cs loads it with builder.Configuration.AddJsonFile(...).
+- If you use environment-specific files (appsettings.Development.json) or user-secrets, add the same key there or set an environment variable named ConnectionStrings__DefaultConnection.
+- After adding, restart the app so configuration is reloaded.

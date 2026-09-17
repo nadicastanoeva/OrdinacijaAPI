@@ -9,8 +9,8 @@ namespace OrdinacijaAPI.Repositories
 
         public MedicalRecordRepository(IConfiguration configuration)
         {
-            _connectionString = configuration.GetConnectionString("DefaultConnection")
-                ?? throw new InvalidOperationException("Connection string 'DefaultConnection' not found.");
+            _connectionString = configuration.GetConnectionString("FirebirdConnection")
+                ?? throw new InvalidOperationException("Connection string 'FirebirdConnection' not found.");
         }
 
         public async Task<MedicalRecord?> GetByIdAsync(int id)
@@ -85,6 +85,33 @@ namespace OrdinacijaAPI.Repositories
 
             var rowsAffected = await command.ExecuteNonQueryAsync();
             return rowsAffected > 0;
+        }
+
+        public async Task<IEnumerable<MedicalRecord>> GetAllAsync()
+        {
+            var records = new List<MedicalRecord>();
+            using var connection = new FbConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var query = "SELECT ID, APPOINTMENT_ID, PATIENT_ID, DOCTOR_ID, ANAMNESIS, DIAGNOSIS, THERAPY, RECORD_DATE FROM MEDICAL_RECORDS WHERE IS_DELETED = 0";
+            using var command = new FbCommand(query, connection);
+
+            using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                records.Add(new MedicalRecord
+                {
+                    Id = reader.GetInt32(0),
+                    AppointmentId = reader.GetInt32(1),
+                    PatientId = reader.GetInt32(2),
+                    DoctorId = reader.GetInt32(3),
+                    Anamnesis = reader.IsDBNull(4) ? "" : reader.GetString(4),
+                    Diagnosis = reader.IsDBNull(5) ? "" : reader.GetString(5),
+                    Therapy = reader.IsDBNull(6) ? "" : reader.GetString(6),
+                    RecordDate = reader.GetDateTime(7)
+                });
+            }
+            return records;
         }
     }
 }
