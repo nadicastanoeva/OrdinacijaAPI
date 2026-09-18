@@ -92,7 +92,7 @@ namespace OrdinacijaAPI.Repositories
                       AND APPOINTMENTTIME = @AppointmentTime
                       AND STATUS IN ('Scheduled', 'In Progress')";
 
-                if (ignoreId.HasValue)
+                if (ignoreId.HasValue && ignoreId.Value > 0)
                 {
                     sql += " AND ID <> @IgnoreId";
                 }
@@ -104,7 +104,7 @@ namespace OrdinacijaAPI.Repositories
                     cmd.Parameters.AddWithValue("@AppointmentDate", date.Date);
                     cmd.Parameters.AddWithValue("@AppointmentTime", time);
 
-                    if (ignoreId.HasValue)
+                    if (ignoreId.HasValue && ignoreId.Value > 0)
                     {
                         cmd.Parameters.AddWithValue("@IgnoreId", ignoreId.Value);
                     }
@@ -120,11 +120,9 @@ namespace OrdinacijaAPI.Repositories
             using (var conn = new FbConnection(_connectionString))
             {
                 await conn.OpenAsync();
-
-                // Firebird RETURNING ID автоматски го враќа доделениот ID од генераторот/секвенцата
                 string sql = @"INSERT INTO APPOINTMENTS (DOCTORID, PATIENTID, APPOINTMENTDATE, APPOINTMENTTIME, STATUS, NOTES) 
-                              VALUES (@DoctorId, @PatientId, @AppointmentDate, @AppointmentTime, @Status, @Notes)
-                              RETURNING ID";
+                             VALUES (@DoctorId, @PatientId, @AppointmentDate, @AppointmentTime, @Status, @Notes)
+                             RETURNING ID";
 
                 using (var cmd = new FbCommand(sql, conn))
                 {
@@ -148,13 +146,13 @@ namespace OrdinacijaAPI.Repositories
                 await conn.OpenAsync();
 
                 string sql = @"UPDATE APPOINTMENTS 
-                              SET DOCTORID = @DoctorId, 
-                                  PATIENTID = @PatientId, 
-                                  APPOINTMENTDATE = @AppointmentDate, 
-                                  APPOINTMENTTIME = @AppointmentTime, 
-                                  STATUS = @Status, 
-                                  NOTES = @Notes 
-                              WHERE ID = @Id";
+                             SET DOCTORID = @DoctorId, 
+                                 PATIENTID = @PatientId, 
+                                 APPOINTMENTDATE = @AppointmentDate, 
+                                 APPOINTMENTTIME = @AppointmentTime, 
+                                 STATUS = @Status, 
+                                 NOTES = @Notes 
+                             WHERE ID = @Id";
 
                 using (var cmd = new FbCommand(sql, conn))
                 {
@@ -188,7 +186,7 @@ namespace OrdinacijaAPI.Repositories
             }
         }
 
-        public async Task<IEnumerable<TimeSpan>> GetOccupiedSlotsAsync(int doctorId, DateTime date)
+        public async Task<IEnumerable<TimeSpan>> GetOccupiedSlotsAsync(int doctorId, DateTime date, int? ignoreId = null)
         {
             var occupiedSlots = new List<TimeSpan>();
 
@@ -203,10 +201,20 @@ namespace OrdinacijaAPI.Repositories
                       AND APPOINTMENTDATE = @AppointmentDate 
                       AND STATUS IN ('Scheduled', 'In Progress')";
 
+                if (ignoreId.HasValue && ignoreId.Value > 0)
+                {
+                    sql += " AND ID <> @IgnoreId";
+                }
+
                 using (var cmd = new FbCommand(sql, conn))
                 {
                     cmd.Parameters.AddWithValue("@DoctorId", doctorId);
                     cmd.Parameters.AddWithValue("@AppointmentDate", date.Date);
+
+                    if (ignoreId.HasValue && ignoreId.Value > 0)
+                    {
+                        cmd.Parameters.AddWithValue("@IgnoreId", ignoreId.Value);
+                    }
 
                     using (var reader = await cmd.ExecuteReaderAsync())
                     {
