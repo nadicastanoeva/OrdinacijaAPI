@@ -34,7 +34,7 @@ namespace OrdinacijaAPI.Controllers
             var appointment = await _appointmentRepository.GetByIdAsync(id);
             if (appointment == null)
             {
-                return NotFound();
+                return NotFound(new { message = "Appointment not found." });
             }
             return Ok(appointment);
         }
@@ -46,6 +46,18 @@ namespace OrdinacijaAPI.Controllers
         [ProducesResponseType(StatusCodes.Status500InternalServerError)]
         public async Task<ActionResult<Appointment>> PostAppointment(Appointment appointment)
         {
+            bool hasConflict = await _appointmentRepository.HasConflictAsync(
+                appointment.DoctorId,
+                appointment.PatientId,
+                appointment.AppointmentDate,
+                appointment.AppointmentTime
+            );
+
+            if (hasConflict)
+            {
+                return BadRequest(new { message = "The selected doctor or patient already has an appointment scheduled at this time." });
+            }
+
             int newId = await _appointmentRepository.CreateAsync(appointment);
             appointment.Id = newId;
 
@@ -62,13 +74,26 @@ namespace OrdinacijaAPI.Controllers
         {
             if (id != appointment.Id)
             {
-                return BadRequest();
+                return BadRequest(new { message = "Appointment ID mismatch." });
+            }
+
+            bool hasConflict = await _appointmentRepository.HasConflictAsync(
+                appointment.DoctorId,
+                appointment.PatientId,
+                appointment.AppointmentDate,
+                appointment.AppointmentTime,
+                ignoreId: id
+            );
+
+            if (hasConflict)
+            {
+                return BadRequest(new { message = "The selected doctor or patient already has an appointment scheduled at this time." });
             }
 
             var updated = await _appointmentRepository.UpdateAsync(appointment);
             if (!updated)
             {
-                return NotFound();
+                return NotFound(new { message = "Appointment not found for update." });
             }
 
             return NoContent();
@@ -83,10 +108,25 @@ namespace OrdinacijaAPI.Controllers
             var deleted = await _appointmentRepository.DeleteAsync(id);
             if (!deleted)
             {
-                return NotFound();
+                return NotFound(new { message = "Appointment not found for deletion." });
             }
 
             return NoContent();
+        }
+
+        // GET: api/Appointments/occupied-slots?doctorId=1&date=2026-09-20
+        [HttpGet("occupied-slots")]
+        public async Task<ActionResult<IEnumerable<string>>> GetOccupiedSlots([FromQuery] int doctorId, [FromQuery] DateTime date)
+        {
+            var slots = await _appointmentRepository.GetOccupiedSlotsAsync(doctorId, date);
+            if (slots == null) return Ok(new List<string>());
+
+            var formattedSlots = slots.Select(s =>
+                s is TimeSpan ts ? ts.ToString(@"hh\:mm") :
+                TimeSpan.TryParse(s.ToString(), out var parsed) ? parsed.ToString(@"hh\:mm") : s.ToString()
+            );
+
+            return Ok(formattedSlots);
         }
     }
 }

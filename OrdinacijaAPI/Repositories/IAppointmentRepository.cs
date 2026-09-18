@@ -9,5 +9,7 @@ namespace OrdinacijaAPI.Repositories
         Task<int> CreateAsync(Appointment appointment);
         Task<bool> UpdateAsync(Appointment appointment);
         Task<bool> DeleteAsync(int id);
+        Task<bool> HasConflictAsync(int doctorId, int patientId, DateTime date, TimeSpan time, int? ignoreId = null);
+        Task<IEnumerable<TimeSpan>> GetOccupiedSlotsAsync(int doctorId, DateTime date);
     }
 }
