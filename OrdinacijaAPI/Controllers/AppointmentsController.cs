@@ -143,5 +143,7 @@ namespace OrdinacijaAPI.Controllers
 
             return Ok(formattedSlots);
         }
+
+
     }
 }
