@@ -195,11 +195,11 @@ namespace OrdinacijaAPI.Repositories
                 await conn.OpenAsync();
 
                 string sql = @"
-                    SELECT APPOINTMENTTIME 
-                    FROM APPOINTMENTS 
-                    WHERE DOCTORID = @DoctorId 
-                      AND APPOINTMENTDATE = @AppointmentDate 
-                      AND STATUS IN ('Scheduled', 'In Progress')";
+                                SELECT APPOINTMENTTIME 
+                                FROM APPOINTMENTS 
+                                WHERE DOCTORID = @DoctorId 
+                                AND APPOINTMENTDATE = @AppointmentDate 
+                                AND STATUS <> 'Canceled'";
 
                 if (ignoreId.HasValue && ignoreId.Value > 0)
                 {
