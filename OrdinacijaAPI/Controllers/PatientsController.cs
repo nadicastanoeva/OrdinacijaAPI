@@ -37,11 +37,23 @@ namespace OrdinacijaAPI.Controllers
             return Ok(patient);
         }
 
+        [HttpGet("check-embg")]
+        public async Task<IActionResult> CheckEmbg([FromQuery] string embg, [FromQuery] int? excludeId)
+        {
+            bool exists = await _patientRepository.EmbgExistsAsync(embg, excludeId);
+            return Ok(new { exists });
+        }
+
         [HttpPost]
         [ProducesResponseType(StatusCodes.Status201Created, Type = typeof(Patient))]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
         public async Task<ActionResult<Patient>> PostPatient(Patient patient)
         {
+            if (await _patientRepository.EmbgExistsAsync(patient.Embg, null))
+            {
+                return BadRequest(new { message = "A patient with this EMBG already exists." });
+            }
+
             int newId = await _patientRepository.CreateAsync(patient);
             patient.Id = newId;
 
@@ -57,6 +69,11 @@ namespace OrdinacijaAPI.Controllers
             if (id != patient.Id)
             {
                 return BadRequest();
+            }
+
+            if (await _patientRepository.EmbgExistsAsync(patient.Embg, id))
+            {
+                return BadRequest(new { message = "A patient with this EMBG already exists." });
             }
 
             var updated = await _patientRepository.UpdateAsync(patient);

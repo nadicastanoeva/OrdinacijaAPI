@@ -16,7 +16,6 @@ namespace OrdinacijaAPI.Controllers
             _appointmentRepository = appointmentRepository;
         }
 
-        // GET: api/Appointments
         [HttpGet]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(IEnumerable<Appointment>))]
         public async Task<ActionResult<IEnumerable<Appointment>>> GetAppointments()
@@ -25,7 +24,6 @@ namespace OrdinacijaAPI.Controllers
             return Ok(appointments ?? new List<Appointment>());
         }
 
-        // GET: api/Appointments/5
         [HttpGet("{id}")]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(Appointment))]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -39,7 +37,6 @@ namespace OrdinacijaAPI.Controllers
             return Ok(appointment);
         }
 
-        // POST: api/Appointments
         [HttpPost]
         [ProducesResponseType(StatusCodes.Status201Created, Type = typeof(Appointment))]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -49,6 +46,12 @@ namespace OrdinacijaAPI.Controllers
             if (appointment == null)
             {
                 return BadRequest(new { message = "Invalid appointment data." });
+            }
+
+            if (appointment.AppointmentDate.Date < DateTime.Today ||
+                (appointment.AppointmentDate.Date == DateTime.Today && appointment.AppointmentTime < DateTime.Now.TimeOfDay))
+            {
+                return BadRequest(new { message = "Appointment cannot be scheduled in the past." });
             }
 
             bool hasConflict = await _appointmentRepository.HasConflictAsync(
@@ -73,7 +76,6 @@ namespace OrdinacijaAPI.Controllers
             return CreatedAtAction(nameof(GetAppointment), new { id = appointment.Id }, appointment);
         }
 
-        // PUT: api/Appointments/5
         [HttpPut("{id}")]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
         [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -86,8 +88,12 @@ namespace OrdinacijaAPI.Controllers
                 return BadRequest(new { message = "Appointment ID mismatch or invalid payload." });
             }
 
-            // Исклучено привремено за тест:
-            /*
+            if (appointment.AppointmentDate.Date < DateTime.Today ||
+                (appointment.AppointmentDate.Date == DateTime.Today && appointment.AppointmentTime < DateTime.Now.TimeOfDay))
+            {
+                return BadRequest(new { message = "Appointment cannot be scheduled in the past." });
+            }
+
             bool hasConflict = await _appointmentRepository.HasConflictAsync(
                 appointment.DoctorId,
                 appointment.PatientId,
@@ -100,7 +106,6 @@ namespace OrdinacijaAPI.Controllers
             {
                 return BadRequest(new { message = "An API error occurred or time slot is taken." });
             }
-            */
 
             var updated = await _appointmentRepository.UpdateAsync(appointment);
             if (!updated)
@@ -111,7 +116,6 @@ namespace OrdinacijaAPI.Controllers
             return NoContent();
         }
 
-        // DELETE: api/Appointments/5
         [HttpDelete("{id}")]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -126,7 +130,6 @@ namespace OrdinacijaAPI.Controllers
             return NoContent();
         }
 
-        // GET: api/Appointments/occupied-slots?doctorId=1&date=2026-09-20&ignoreAppointmentId=5
         [HttpGet("occupied-slots")]
         public async Task<ActionResult<IEnumerable<string>>> GetOccupiedSlots(
             [FromQuery] int doctorId,
@@ -143,7 +146,5 @@ namespace OrdinacijaAPI.Controllers
 
             return Ok(formattedSlots);
         }
-
-
     }
 }

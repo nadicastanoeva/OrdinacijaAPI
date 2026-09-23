@@ -12,7 +12,6 @@ namespace OrdinacijaAPI.Repositories
             _connectionString = configuration.GetConnectionString("FirebirdConnection")!;
         }
 
-        // 1. Враќање на сите пациенти
         public async Task<IEnumerable<Patient>> GetAllAsync()
         {
             var patients = new List<Patient>();
@@ -42,7 +41,6 @@ namespace OrdinacijaAPI.Repositories
             return patients;
         }
 
-        // 2. Враќање на пациент по ID
         public async Task<Patient?> GetByIdAsync(int id)
         {
             using (var conn = new FbConnection(_connectionString))
@@ -74,7 +72,6 @@ namespace OrdinacijaAPI.Repositories
             return null;
         }
 
-        // 3. Креирање нов пациент
         public async Task<int> CreateAsync(Patient patient)
         {
             using (var conn = new FbConnection(_connectionString))
@@ -99,7 +96,6 @@ namespace OrdinacijaAPI.Repositories
             }
         }
 
-        // 4. Измена на пациент
         public async Task<bool> UpdateAsync(Patient patient)
         {
             using (var conn = new FbConnection(_connectionString))
@@ -123,7 +119,6 @@ namespace OrdinacijaAPI.Repositories
             }
         }
 
-        // 5. Бришење на пациент по ID
         public async Task<bool> DeleteAsync(int id)
         {
             using (var conn = new FbConnection(_connectionString))
@@ -136,6 +131,30 @@ namespace OrdinacijaAPI.Repositories
 
                     int rowsAffected = await cmd.ExecuteNonQueryAsync();
                     return rowsAffected > 0;
+                }
+            }
+        }
+
+        public async Task<bool> EmbgExistsAsync(string embg, int? excludeId)
+        {
+            using (var conn = new FbConnection(_connectionString))
+            {
+                await conn.OpenAsync();
+
+                string sql = excludeId.HasValue
+                    ? "SELECT COUNT(*) FROM PATIENTS WHERE EMBG = @Embg AND ID <> @ExcludeId"
+                    : "SELECT COUNT(*) FROM PATIENTS WHERE EMBG = @Embg";
+
+                using (var cmd = new FbCommand(sql, conn))
+                {
+                    cmd.Parameters.AddWithValue("@Embg", embg);
+                    if (excludeId.HasValue)
+                    {
+                        cmd.Parameters.AddWithValue("@ExcludeId", excludeId.Value);
+                    }
+
+                    var count = Convert.ToInt32(await cmd.ExecuteScalarAsync());
+                    return count > 0;
                 }
             }
         }

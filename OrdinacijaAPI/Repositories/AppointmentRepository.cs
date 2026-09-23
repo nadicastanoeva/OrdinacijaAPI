@@ -239,5 +239,39 @@ namespace OrdinacijaAPI.Repositories
             if (TimeSpan.TryParse(dbValue?.ToString(), out var parsed)) return parsed;
             return TimeSpan.Zero;
         }
+
+        public async Task<bool> IsSlotTakenAsync(int doctorId, DateTime date, TimeSpan time, int? excludeId)
+        {
+            using (var conn = new FbConnection(_connectionString))
+            {
+                await conn.OpenAsync();
+
+                string sql = @"
+            SELECT COUNT(*) FROM APPOINTMENTS
+            WHERE DOCTORID = @DoctorId
+              AND APPOINTMENTDATE = @AppointmentDate
+              AND APPOINTMENTTIME = @AppointmentTime
+              AND STATUS <> 'Canceled'";
+
+                if (excludeId.HasValue)
+                {
+                    sql += " AND ID <> @ExcludeId";
+                }
+
+                using (var cmd = new FbCommand(sql, conn))
+                {
+                    cmd.Parameters.AddWithValue("@DoctorId", doctorId);
+                    cmd.Parameters.AddWithValue("@AppointmentDate", date.Date);
+                    cmd.Parameters.AddWithValue("@AppointmentTime", time);
+                    if (excludeId.HasValue)
+                    {
+                        cmd.Parameters.AddWithValue("@ExcludeId", excludeId.Value);
+                    }
+
+                    var count = Convert.ToInt32(await cmd.ExecuteScalarAsync());
+                    return count > 0;
+                }
+            }
+        }
     }
 }
