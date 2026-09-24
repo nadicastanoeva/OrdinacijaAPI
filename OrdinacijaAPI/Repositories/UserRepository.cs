@@ -10,6 +10,7 @@ namespace OrdinacijaAPI.Repositories
         Task<string> GenerateUsernameAsync(string firstName, string lastName);
         Task<int> CreateUserAsync(User user);
         Task<bool> UsernameExistsAsync(string username);
+        Task<List<int>> GetAdminUserIdsAsync();
     }
 
     public class UserRepository : IUserRepository
@@ -109,6 +110,22 @@ namespace OrdinacijaAPI.Repositories
         private static string Normalize(string value)
         {
             return value.Trim().ToLowerInvariant().Replace(" ", "");
+        }
+
+        public async Task<List<int>> GetAdminUserIdsAsync()
+        {
+            var ids = new List<int>();
+            using var connection = new FbConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var query = "SELECT ID FROM USERS WHERE ROLE = 'Administrator'";
+            using var command = new FbCommand(query, connection);
+            using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                ids.Add(Convert.ToInt32(reader["ID"]));
+            }
+            return ids;
         }
     }
 }

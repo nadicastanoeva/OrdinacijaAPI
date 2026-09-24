@@ -10,6 +10,7 @@ builder.Services.AddScoped<IDoctorRepository, DoctorRepository>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IMedicalRecordRepository, MedicalRecordRepository>();
 builder.Services.AddScoped<IDoctorWorkingHoursRepository, DoctorWorkingHoursRepository>();
+builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
 
 // Add services to the container.
 builder.Services.AddControllers();

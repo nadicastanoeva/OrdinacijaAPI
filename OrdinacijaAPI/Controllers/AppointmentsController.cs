@@ -10,10 +10,17 @@ namespace OrdinacijaAPI.Controllers
     public class AppointmentsController : ControllerBase
     {
         private readonly IAppointmentRepository _appointmentRepository;
+        private readonly INotificationRepository _notificationRepository;
+        private readonly IUserRepository _userRepository;
 
-        public AppointmentsController(IAppointmentRepository appointmentRepository)
+        public AppointmentsController(
+            IAppointmentRepository appointmentRepository,
+            INotificationRepository notificationRepository,
+            IUserRepository userRepository)
         {
             _appointmentRepository = appointmentRepository;
+            _notificationRepository = notificationRepository;
+            _userRepository = userRepository;
         }
 
         [HttpGet]
@@ -66,14 +73,29 @@ namespace OrdinacijaAPI.Controllers
                 return BadRequest(new { message = "An API error occurred or time slot is taken." });
             }
 
-            int newId = await _appointmentRepository.CreateAsync(appointment);
-            if (newId <= 0)
+            try
             {
-                return StatusCode(StatusCodes.Status500InternalServerError, new { message = "Failed to create appointment in database." });
-            }
+                int newId = await _appointmentRepository.CreateAsync(appointment);
+                if (newId <= 0)
+                {
+                    await NotifyAdminsOfSystemErrorAsync(
+                        "Failed to create appointment",
+                        $"CreateAsync returned invalid ID for DoctorId={appointment.DoctorId}, PatientId={appointment.PatientId}.",
+                        null);
+                    return StatusCode(StatusCodes.Status500InternalServerError, new { message = "Failed to create appointment in database." });
+                }
 
-            appointment.Id = newId;
-            return CreatedAtAction(nameof(GetAppointment), new { id = appointment.Id }, appointment);
+                appointment.Id = newId;
+
+                await NotifyAppointmentCreatedAsync(appointment);
+
+                return CreatedAtAction(nameof(GetAppointment), new { id = appointment.Id }, appointment);
+            }
+            catch (Exception ex)
+            {
+                await NotifyAdminsOfSystemErrorAsync("Appointment creation failed", ex.Message, null);
+                return StatusCode(StatusCodes.Status500InternalServerError, new { message = "An unexpected error occurred while creating the appointment." });
+            }
         }
 
         [HttpPut("{id}")]
@@ -107,13 +129,41 @@ namespace OrdinacijaAPI.Controllers
                 return BadRequest(new { message = "An API error occurred or time slot is taken." });
             }
 
-            var updated = await _appointmentRepository.UpdateAsync(appointment);
-            if (!updated)
+            try
             {
-                return NotFound(new { message = "Appointment not found for update." });
-            }
+                var original = await _appointmentRepository.GetByIdAsync(id);
 
-            return NoContent();
+                var updated = await _appointmentRepository.UpdateAsync(appointment);
+                if (!updated)
+                {
+                    return NotFound(new { message = "Appointment not found for update." });
+                }
+
+                if (original != null)
+                {
+                    bool becameCanceled = original.Status != "Canceled" && appointment.Status == "Canceled";
+                    bool rescheduled = !becameCanceled &&
+                        (original.AppointmentDate.Date != appointment.AppointmentDate.Date ||
+                         original.AppointmentTime != appointment.AppointmentTime ||
+                         original.DoctorId != appointment.DoctorId);
+
+                    if (becameCanceled)
+                    {
+                        await NotifyAppointmentCanceledAsync(appointment);
+                    }
+                    else if (rescheduled)
+                    {
+                        await NotifyAppointmentRescheduledAsync(appointment);
+                    }
+                }
+
+                return NoContent();
+            }
+            catch (Exception ex)
+            {
+                await NotifyAdminsOfSystemErrorAsync("Appointment update failed", ex.Message, id);
+                return StatusCode(StatusCodes.Status500InternalServerError, new { message = "An unexpected error occurred while updating the appointment." });
+            }
         }
 
         [HttpDelete("{id}")]
@@ -145,6 +195,108 @@ namespace OrdinacijaAPI.Controllers
             );
 
             return Ok(formattedSlots);
+        }
+
+        private async Task NotifyAppointmentCreatedAsync(Appointment appointment)
+        {
+            string when = $"{appointment.AppointmentDate:dd.MM.yyyy} at {appointment.AppointmentTime:hh\\:mm}";
+
+            await SafeCreateNotificationAsync(new Notification
+            {
+                PatientId = appointment.PatientId,
+                Title = "New appointment scheduled",
+                Message = $"Your appointment is scheduled for {when}.",
+                Type = NotificationTypes.Success,
+                RelatedAppointmentId = appointment.Id
+            });
+
+            await SafeCreateNotificationAsync(new Notification
+            {
+                DoctorId = appointment.DoctorId,
+                Title = "New appointment scheduled",
+                Message = $"A new appointment is scheduled for {when}.",
+                Type = NotificationTypes.Info,
+                RelatedAppointmentId = appointment.Id
+            });
+        }
+
+        private async Task NotifyAppointmentCanceledAsync(Appointment appointment)
+        {
+            string when = $"{appointment.AppointmentDate:dd.MM.yyyy} at {appointment.AppointmentTime:hh\\:mm}";
+
+            await SafeCreateNotificationAsync(new Notification
+            {
+                PatientId = appointment.PatientId,
+                Title = "Appointment canceled",
+                Message = $"Your appointment scheduled for {when} has been canceled.",
+                Type = NotificationTypes.Warning,
+                RelatedAppointmentId = appointment.Id
+            });
+
+            await SafeCreateNotificationAsync(new Notification
+            {
+                DoctorId = appointment.DoctorId,
+                Title = "Appointment canceled",
+                Message = $"The appointment scheduled for {when} has been canceled.",
+                Type = NotificationTypes.Warning,
+                RelatedAppointmentId = appointment.Id
+            });
+        }
+
+        private async Task NotifyAppointmentRescheduledAsync(Appointment appointment)
+        {
+            string when = $"{appointment.AppointmentDate:dd.MM.yyyy} at {appointment.AppointmentTime:hh\\:mm}";
+
+            await SafeCreateNotificationAsync(new Notification
+            {
+                PatientId = appointment.PatientId,
+                Title = "Appointment updated",
+                Message = $"Your appointment has been rescheduled for {when}.",
+                Type = NotificationTypes.Info,
+                RelatedAppointmentId = appointment.Id
+            });
+
+            await SafeCreateNotificationAsync(new Notification
+            {
+                DoctorId = appointment.DoctorId,
+                Title = "Appointment updated",
+                Message = $"An appointment has been rescheduled for {when}.",
+                Type = NotificationTypes.Info,
+                RelatedAppointmentId = appointment.Id
+            });
+        }
+
+        private async Task NotifyAdminsOfSystemErrorAsync(string title, string details, int? relatedAppointmentId)
+        {
+            try
+            {
+                var adminIds = await _userRepository.GetAdminUserIdsAsync();
+                foreach (var adminId in adminIds)
+                {
+                    await SafeCreateNotificationAsync(new Notification
+                    {
+                        UserId = adminId,
+                        Title = title,
+                        Message = details,
+                        Type = NotificationTypes.Error,
+                        RelatedAppointmentId = relatedAppointmentId
+                    });
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        private async Task SafeCreateNotificationAsync(Notification notification)
+        {
+            try
+            {
+                await _notificationRepository.CreateAsync(notification);
+            }
+            catch
+            {
+            }
         }
     }
 }
