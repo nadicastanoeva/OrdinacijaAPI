@@ -93,6 +93,10 @@ namespace OrdinacijaAPI.Controllers
             }
             catch (Exception ex)
             {
+                Console.WriteLine("=== PostAppointment EXCEPTION ===");
+                Console.WriteLine(ex.ToString());
+                Console.WriteLine("=================================");
+
                 await NotifyAdminsOfSystemErrorAsync("Appointment creation failed", ex.Message, null);
                 return StatusCode(StatusCodes.Status500InternalServerError, new { message = "An unexpected error occurred while creating the appointment." });
             }
@@ -110,23 +114,26 @@ namespace OrdinacijaAPI.Controllers
                 return BadRequest(new { message = "Appointment ID mismatch or invalid payload." });
             }
 
-            if (appointment.AppointmentDate.Date < DateTime.Today ||
-                (appointment.AppointmentDate.Date == DateTime.Today && appointment.AppointmentTime < DateTime.Now.TimeOfDay))
+            if (appointment.Status != "Canceled")
             {
-                return BadRequest(new { message = "Appointment cannot be scheduled in the past." });
-            }
+                if (appointment.AppointmentDate.Date < DateTime.Today ||
+                    (appointment.AppointmentDate.Date == DateTime.Today && appointment.AppointmentTime < DateTime.Now.TimeOfDay))
+                {
+                    return BadRequest(new { message = "Appointment cannot be scheduled in the past." });
+                }
 
-            bool hasConflict = await _appointmentRepository.HasConflictAsync(
-                appointment.DoctorId,
-                appointment.PatientId,
-                appointment.AppointmentDate,
-                appointment.AppointmentTime,
-                ignoreId: id
-            );
+                bool hasConflict = await _appointmentRepository.HasConflictAsync(
+                    appointment.DoctorId,
+                    appointment.PatientId,
+                    appointment.AppointmentDate,
+                    appointment.AppointmentTime,
+                    ignoreId: id
+                );
 
-            if (hasConflict)
-            {
-                return BadRequest(new { message = "An API error occurred or time slot is taken." });
+                if (hasConflict)
+                {
+                    return BadRequest(new { message = "An API error occurred or time slot is taken." });
+                }
             }
 
             try
@@ -161,6 +168,10 @@ namespace OrdinacijaAPI.Controllers
             }
             catch (Exception ex)
             {
+                Console.WriteLine("=== PutAppointment EXCEPTION ===");
+                Console.WriteLine(ex.ToString());
+                Console.WriteLine("=================================");
+
                 await NotifyAdminsOfSystemErrorAsync("Appointment update failed", ex.Message, id);
                 return StatusCode(StatusCodes.Status500InternalServerError, new { message = "An unexpected error occurred while updating the appointment." });
             }

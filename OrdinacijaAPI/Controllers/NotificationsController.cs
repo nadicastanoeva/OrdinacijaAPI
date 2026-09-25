@@ -50,7 +50,7 @@ namespace OrdinacijaAPI.Controllers
 
             int id = await _notificationRepository.CreateAsync(notification);
             notification.Id = id;
-            return CreatedAtAction(nameof(Get), notification);
+            return StatusCode(StatusCodes.Status201Created, notification);
         }
 
         [HttpPut("{id}/mark-read")]
