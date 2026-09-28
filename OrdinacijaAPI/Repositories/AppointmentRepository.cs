@@ -176,12 +176,40 @@ namespace OrdinacijaAPI.Repositories
             {
                 await conn.OpenAsync();
 
-                using (var cmd = new FbCommand("DELETE FROM APPOINTMENTS WHERE ID = @Id", conn))
+                using (var transaction = conn.BeginTransaction())
                 {
-                    cmd.Parameters.AddWithValue("@Id", id);
+                    try
+                    {
+                        using (var softDeleteRecords = new FbCommand(
+                            "UPDATE MEDICAL_RECORDS SET IS_DELETED = 1 WHERE APPOINTMENT_ID = @Id", conn, transaction))
+                        {
+                            softDeleteRecords.Parameters.AddWithValue("@Id", id);
+                            await softDeleteRecords.ExecuteNonQueryAsync();
+                        }
 
-                    int rowsAffected = await cmd.ExecuteNonQueryAsync();
-                    return rowsAffected > 0;
+                        using (var delNotif = new FbCommand(
+                            "DELETE FROM NOTIFICATIONS WHERE RELATED_APPOINTMENT_ID = @Id", conn, transaction))
+                        {
+                            delNotif.Parameters.AddWithValue("@Id", id);
+                            await delNotif.ExecuteNonQueryAsync();
+                        }
+
+                        int rowsAffected;
+                        using (var cmd = new FbCommand(
+                            "DELETE FROM APPOINTMENTS WHERE ID = @Id", conn, transaction))
+                        {
+                            cmd.Parameters.AddWithValue("@Id", id);
+                            rowsAffected = await cmd.ExecuteNonQueryAsync();
+                        }
+
+                        transaction.Commit();
+                        return rowsAffected > 0;
+                    }
+                    catch
+                    {
+                        transaction.Rollback();
+                        throw;
+                    }
                 }
             }
         }

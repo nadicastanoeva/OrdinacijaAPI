@@ -182,13 +182,25 @@ namespace OrdinacijaAPI.Controllers
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<IActionResult> DeleteAppointment(int id)
         {
-            var deleted = await _appointmentRepository.DeleteAsync(id);
-            if (!deleted)
+            try
             {
-                return NotFound(new { message = "Appointment not found for deletion." });
-            }
+                var deleted = await _appointmentRepository.DeleteAsync(id);
+                if (!deleted)
+                {
+                    return NotFound(new { message = "Appointment not found for deletion." });
+                }
 
-            return NoContent();
+                return NoContent();
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("=== DeleteAppointment EXCEPTION ===");
+                Console.WriteLine(ex.ToString());
+                Console.WriteLine("====================================");
+
+                await NotifyAdminsOfSystemErrorAsync("Appointment deletion failed", ex.Message, id);
+                return StatusCode(StatusCodes.Status500InternalServerError, new { message = "An unexpected error occurred while deleting the appointment." });
+            }
         }
 
         [HttpGet("occupied-slots")]
