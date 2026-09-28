@@ -114,7 +114,19 @@ namespace OrdinacijaAPI.Controllers
                 return BadRequest(new { message = "Appointment ID mismatch or invalid payload." });
             }
 
-            if (appointment.Status != "Canceled")
+            var existing = await _appointmentRepository.GetByIdAsync(id);
+            if (existing == null)
+            {
+                return NotFound(new { message = "Appointment not found for update." });
+            }
+
+            bool slotChanged =
+                existing.AppointmentDate.Date != appointment.AppointmentDate.Date ||
+                existing.AppointmentTime != appointment.AppointmentTime ||
+                existing.DoctorId != appointment.DoctorId ||
+                existing.PatientId != appointment.PatientId;
+
+            if (appointment.Status != "Canceled" && slotChanged)
             {
                 if (appointment.AppointmentDate.Date < DateTime.Today ||
                     (appointment.AppointmentDate.Date == DateTime.Today && appointment.AppointmentTime < DateTime.Now.TimeOfDay))
@@ -138,7 +150,7 @@ namespace OrdinacijaAPI.Controllers
 
             try
             {
-                var original = await _appointmentRepository.GetByIdAsync(id);
+                var original = existing;
 
                 var updated = await _appointmentRepository.UpdateAsync(appointment);
                 if (!updated)
@@ -201,6 +213,23 @@ namespace OrdinacijaAPI.Controllers
                 await NotifyAdminsOfSystemErrorAsync("Appointment deletion failed", ex.Message, id);
                 return StatusCode(StatusCodes.Status500InternalServerError, new { message = "An unexpected error occurred while deleting the appointment." });
             }
+        }
+
+
+        [HttpGet("schedule")]
+        [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(IEnumerable<Appointment>))]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
+        public async Task<ActionResult<IEnumerable<Appointment>>> GetSchedule(
+            [FromQuery] int doctorId,
+            [FromQuery] DateTime date)
+        {
+            if (doctorId <= 0)
+            {
+                return BadRequest(new { message = "A valid doctorId is required." });
+            }
+
+            var appointments = await _appointmentRepository.GetByDoctorAndDateAsync(doctorId, date);
+            return Ok(appointments ?? new List<Appointment>());
         }
 
         [HttpGet("occupied-slots")]

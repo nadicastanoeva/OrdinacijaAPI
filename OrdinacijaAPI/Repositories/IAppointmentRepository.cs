@@ -12,5 +12,7 @@ namespace OrdinacijaAPI.Repositories
         Task<bool> HasConflictAsync(int doctorId, int patientId, DateTime date, TimeSpan time, int? ignoreId = null);
         Task<IEnumerable<TimeSpan>> GetOccupiedSlotsAsync(int doctorId, DateTime date, int? ignoreId = null);
         Task<bool> IsSlotTakenAsync(int doctorId, DateTime date, TimeSpan time, int? excludeId);
+        Task<IEnumerable<Appointment>> GetByDoctorAndDateAsync(int doctorId, DateTime date);
+
     }
 }

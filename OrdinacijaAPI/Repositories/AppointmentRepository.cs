@@ -301,5 +301,44 @@ namespace OrdinacijaAPI.Repositories
                 }
             }
         }
+        public async Task<IEnumerable<Appointment>> GetByDoctorAndDateAsync(int doctorId, DateTime date)
+        {
+            var appointments = new List<Appointment>();
+
+            using (var conn = new FbConnection(_connectionString))
+            {
+                await conn.OpenAsync();
+
+                string sql = @"SELECT ID, DOCTORID, PATIENTID, APPOINTMENTDATE, APPOINTMENTTIME, STATUS, NOTES
+                       FROM APPOINTMENTS
+                       WHERE DOCTORID = @DoctorId AND APPOINTMENTDATE = @AppointmentDate
+                       ORDER BY APPOINTMENTTIME";
+
+                using (var cmd = new FbCommand(sql, conn))
+                {
+                    cmd.Parameters.AddWithValue("@DoctorId", doctorId);
+                    cmd.Parameters.AddWithValue("@AppointmentDate", date.Date);
+
+                    using (var reader = await cmd.ExecuteReaderAsync())
+                    {
+                        while (await reader.ReadAsync())
+                        {
+                            appointments.Add(new Appointment
+                            {
+                                Id = reader.GetInt32(0),
+                                DoctorId = reader.IsDBNull(1) ? 0 : reader.GetInt32(1),
+                                PatientId = reader.IsDBNull(2) ? 0 : reader.GetInt32(2),
+                                AppointmentDate = reader.IsDBNull(3) ? DateTime.MinValue : reader.GetDateTime(3),
+                                AppointmentTime = reader.IsDBNull(4) ? TimeSpan.Zero : GetTimeSpanValue(reader.GetValue(4)),
+                                Status = reader.IsDBNull(5) ? string.Empty : reader.GetString(5),
+                                Notes = reader.IsDBNull(6) ? null : reader.GetString(6)
+                            });
+                        }
+                    }
+                }
+            }
+
+            return appointments;
+        }
     }
 }
