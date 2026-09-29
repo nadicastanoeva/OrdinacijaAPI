@@ -20,7 +20,7 @@ namespace OrdinacijaAPI.Repositories
             {
                 await conn.OpenAsync();
 
-                using (var cmd = new FbCommand("SELECT ID, FIRSTNAME, LASTNAME, EMBG, PHONE, EMAIL FROM PATIENTS", conn))
+                using (var cmd = new FbCommand("SELECT ID, FIRSTNAME, LASTNAME, EMBG, PHONE, EMAIL, IS_DELETED FROM PATIENTS WHERE IS_DELETED = 0", conn))
                 using (var reader = await cmd.ExecuteReaderAsync())
                 {
                     while (await reader.ReadAsync())
@@ -32,7 +32,8 @@ namespace OrdinacijaAPI.Repositories
                             LastName = reader.GetString(2),
                             Embg = reader.IsDBNull(3) ? string.Empty : reader.GetString(3),
                             Phone = reader.IsDBNull(4) ? string.Empty : reader.GetString(4),
-                            Email = reader.IsDBNull(5) ? string.Empty : reader.GetString(5)
+                            Email = reader.IsDBNull(5) ? string.Empty : reader.GetString(5),
+                            IsDeleted = !reader.IsDBNull(6) && reader.GetInt16(6) == 1
                         });
                     }
                 }
@@ -47,7 +48,7 @@ namespace OrdinacijaAPI.Repositories
             {
                 await conn.OpenAsync();
 
-                using (var cmd = new FbCommand("SELECT ID, FIRSTNAME, LASTNAME, EMBG, PHONE, EMAIL FROM PATIENTS WHERE ID = @Id", conn))
+                using (var cmd = new FbCommand("SELECT ID, FIRSTNAME, LASTNAME, EMBG, PHONE, EMAIL, IS_DELETED FROM PATIENTS WHERE ID = @Id AND IS_DELETED = 0", conn))
                 {
                     cmd.Parameters.AddWithValue("@Id", id);
 
@@ -62,7 +63,8 @@ namespace OrdinacijaAPI.Repositories
                                 LastName = reader.GetString(2),
                                 Embg = reader.IsDBNull(3) ? string.Empty : reader.GetString(3),
                                 Phone = reader.IsDBNull(4) ? string.Empty : reader.GetString(4),
-                                Email = reader.IsDBNull(5) ? string.Empty : reader.GetString(5)
+                                Email = reader.IsDBNull(5) ? string.Empty : reader.GetString(5),
+                                IsDeleted = !reader.IsDBNull(6) && reader.GetInt16(6) == 1
                             };
                         }
                     }
@@ -78,8 +80,8 @@ namespace OrdinacijaAPI.Repositories
             {
                 await conn.OpenAsync();
 
-                string sql = @"INSERT INTO PATIENTS (FIRSTNAME, LASTNAME, EMBG, PHONE, EMAIL) 
-                      VALUES (@FirstName, @LastName, @Embg, @Phone, @Email) 
+                string sql = @"INSERT INTO PATIENTS (FIRSTNAME, LASTNAME, EMBG, PHONE, EMAIL, IS_DELETED) 
+                      VALUES (@FirstName, @LastName, @Embg, @Phone, @Email, 0) 
                       RETURNING ID;";
 
                 using (var cmd = new FbCommand(sql, conn))
@@ -102,7 +104,7 @@ namespace OrdinacijaAPI.Repositories
             {
                 await conn.OpenAsync();
 
-                string sql = "UPDATE PATIENTS SET FIRSTNAME = @FirstName, LASTNAME = @LastName, EMBG = @Embg, PHONE = @Phone, EMAIL = @Email WHERE ID = @Id";
+                string sql = "UPDATE PATIENTS SET FIRSTNAME = @FirstName, LASTNAME = @LastName, EMBG = @Embg, PHONE = @Phone, EMAIL = @Email WHERE ID = @Id AND IS_DELETED = 0";
 
                 using (var cmd = new FbCommand(sql, conn))
                 {
@@ -125,7 +127,7 @@ namespace OrdinacijaAPI.Repositories
             {
                 await conn.OpenAsync();
 
-                using (var cmd = new FbCommand("DELETE FROM PATIENTS WHERE ID = @Id", conn))
+                using (var cmd = new FbCommand("UPDATE PATIENTS SET IS_DELETED = 1 WHERE ID = @Id AND IS_DELETED = 0", conn))
                 {
                     cmd.Parameters.AddWithValue("@Id", id);
 
@@ -142,8 +144,8 @@ namespace OrdinacijaAPI.Repositories
                 await conn.OpenAsync();
 
                 string sql = excludeId.HasValue
-                    ? "SELECT COUNT(*) FROM PATIENTS WHERE EMBG = @Embg AND ID <> @ExcludeId"
-                    : "SELECT COUNT(*) FROM PATIENTS WHERE EMBG = @Embg";
+                    ? "SELECT COUNT(*) FROM PATIENTS WHERE EMBG = @Embg AND ID <> @ExcludeId AND IS_DELETED = 0"
+                    : "SELECT COUNT(*) FROM PATIENTS WHERE EMBG = @Embg AND IS_DELETED = 0";
 
                 using (var cmd = new FbCommand(sql, conn))
                 {

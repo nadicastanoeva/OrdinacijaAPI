@@ -34,7 +34,7 @@ namespace OrdinacijaAPI.Repositories
             cmd.Parameters.AddWithValue("@UserId", (object?)e.UserId ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@Username", (object?)Trunc(e.Username, 100) ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@UserRole", (object?)Trunc(e.UserRole, 50) ?? DBNull.Value);
-            cmd.Parameters.AddWithValue("@Action", Trunc(e.Action, 10)!);
+            cmd.Parameters.AddWithValue("@Action", Trunc(e.Action, 20)!);
             cmd.Parameters.AddWithValue("@Entity", Trunc(e.Entity, 50)!);
             cmd.Parameters.AddWithValue("@EntityId", (object?)Trunc(e.EntityId, 50) ?? DBNull.Value);
             cmd.Parameters.AddWithValue("@HttpMethod", (object?)Trunc(e.HttpMethod, 10) ?? DBNull.Value);

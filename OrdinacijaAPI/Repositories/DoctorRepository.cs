@@ -38,7 +38,7 @@ namespace OrdinacijaAPI.Repositories
             {
                 await conn.OpenAsync();
 
-                string sql = "INSERT INTO DOCTORS (ID, FIRSTNAME, LASTNAME, SPECIALTY, WORKSTARTTIME, WORKENDTIME, WORKDAYS) VALUES (@Id, @FirstName, @LastName, @Specialty, @WorkStartTime, @WorkEndTime, @WorkDays)";
+                string sql = "INSERT INTO DOCTORS (ID, FIRSTNAME, LASTNAME, SPECIALTY, WORKSTARTTIME, WORKENDTIME, WORKDAYS, IS_DELETED) VALUES (@Id, @FirstName, @LastName, @Specialty, @WorkStartTime, @WorkEndTime, @WorkDays, 0)";
 
                 using (var cmd = new FbCommand(sql, conn))
                 {
@@ -62,7 +62,7 @@ namespace OrdinacijaAPI.Repositories
             {
                 await conn.OpenAsync();
 
-                using (var cmd = new FbCommand("DELETE FROM DOCTORS WHERE ID = @Id", conn))
+                using (var cmd = new FbCommand("UPDATE DOCTORS SET IS_DELETED = 1 WHERE ID = @Id AND IS_DELETED = 0", conn))
                 {
                     cmd.Parameters.AddWithValue("@Id", doctor.Id);
 
@@ -78,7 +78,7 @@ namespace OrdinacijaAPI.Repositories
             using (var conn = new FbConnection(_connectionString))
             {
                 await conn.OpenAsync();
-                using (var cmd = new FbCommand("SELECT ID, FIRSTNAME, LASTNAME, SPECIALTY, WORKSTARTTIME, WORKENDTIME, WORKDAYS FROM DOCTORS", conn))
+                using (var cmd = new FbCommand("SELECT ID, FIRSTNAME, LASTNAME, SPECIALTY, WORKSTARTTIME, WORKENDTIME, WORKDAYS, IS_DELETED FROM DOCTORS WHERE IS_DELETED = 0", conn))
                 using (var reader = await cmd.ExecuteReaderAsync())
                 {
                     while (await reader.ReadAsync())
@@ -91,7 +91,8 @@ namespace OrdinacijaAPI.Repositories
                             Specialty = reader.IsDBNull(3) ? string.Empty : reader.GetString(3),
                             WorkStartTime = reader.IsDBNull(4) ? new TimeSpan(8, 0, 0) : GetTimeSpanValue(reader.GetValue(4), new TimeSpan(8, 0, 0)),
                             WorkEndTime = reader.IsDBNull(5) ? new TimeSpan(16, 0, 0) : GetTimeSpanValue(reader.GetValue(5), new TimeSpan(16, 0, 0)),
-                            WorkDays = reader.IsDBNull(6) ? "1,2,3,4,5" : reader.GetString(6)
+                            WorkDays = reader.IsDBNull(6) ? "1,2,3,4,5" : reader.GetString(6),
+                            IsDeleted = !reader.IsDBNull(7) && reader.GetInt16(7) == 1
                         });
                     }
                 }
@@ -104,7 +105,7 @@ namespace OrdinacijaAPI.Repositories
             using (var conn = new FbConnection(_connectionString))
             {
                 await conn.OpenAsync();
-                using (var cmd = new FbCommand("SELECT ID, FIRSTNAME, LASTNAME, SPECIALTY, WORKSTARTTIME, WORKENDTIME, WORKDAYS FROM DOCTORS WHERE ID = @Id", conn))
+                using (var cmd = new FbCommand("SELECT ID, FIRSTNAME, LASTNAME, SPECIALTY, WORKSTARTTIME, WORKENDTIME, WORKDAYS, IS_DELETED FROM DOCTORS WHERE ID = @Id AND IS_DELETED = 0", conn))
                 {
                     cmd.Parameters.AddWithValue("@Id", id);
 
@@ -120,7 +121,8 @@ namespace OrdinacijaAPI.Repositories
                                 Specialty = reader.IsDBNull(3) ? string.Empty : reader.GetString(3),
                                 WorkStartTime = reader.IsDBNull(4) ? new TimeSpan(8, 0, 0) : GetTimeSpanValue(reader.GetValue(4), new TimeSpan(8, 0, 0)),
                                 WorkEndTime = reader.IsDBNull(5) ? new TimeSpan(16, 0, 0) : GetTimeSpanValue(reader.GetValue(5), new TimeSpan(16, 0, 0)),
-                                WorkDays = reader.IsDBNull(6) ? "1,2,3,4,5" : reader.GetString(6)
+                                WorkDays = reader.IsDBNull(6) ? "1,2,3,4,5" : reader.GetString(6),
+                                IsDeleted = !reader.IsDBNull(7) && reader.GetInt16(7) == 1
                             };
                         }
                     }
@@ -135,7 +137,7 @@ namespace OrdinacijaAPI.Repositories
             {
                 await conn.OpenAsync();
 
-                string sql = "UPDATE DOCTORS SET FIRSTNAME = @FirstName, LASTNAME = @LastName, SPECIALTY = @Specialty, WORKSTARTTIME = @WorkStartTime, WORKENDTIME = @WorkEndTime, WORKDAYS = @WorkDays WHERE ID = @Id";
+                string sql = "UPDATE DOCTORS SET FIRSTNAME = @FirstName, LASTNAME = @LastName, SPECIALTY = @Specialty, WORKSTARTTIME = @WorkStartTime, WORKENDTIME = @WorkEndTime, WORKDAYS = @WorkDays WHERE ID = @Id AND IS_DELETED = 0";
 
                 using (var cmd = new FbCommand(sql, conn))
                 {

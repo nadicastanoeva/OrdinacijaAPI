@@ -11,6 +11,7 @@ namespace OrdinacijaAPI.Filters
     public class AuditLogFilter : IAsyncActionFilter
     {
         private static readonly string[] SensitiveKeys = { "password", "pass", "pwd", "token", "secret" };
+        private static readonly string[] SoftDeleteEntities = { "Patients", "Doctors" };
         private readonly IAuditLogRepository _audit;
         private readonly ILogger<AuditLogFilter> _logger;
 
@@ -56,7 +57,7 @@ namespace OrdinacijaAPI.Filters
                 UserId = int.TryParse(http.Request.Headers["X-User-Id"], out var uid) ? uid : null,
                 Username = Header(http, "X-User-Name") ?? "anonymous",
                 UserRole = Header(http, "X-User-Role"),
-                Action = HttpMethods.IsPost(method) ? "CREATE" : HttpMethods.IsPut(method) ? "UPDATE" : "DELETE",
+                Action = ResolveAction(method, entity),
                 Entity = entity,
                 EntityId = ResolveEntityId(context, executed),
                 HttpMethod = method,
@@ -74,6 +75,13 @@ namespace OrdinacijaAPI.Filters
             {
                 _logger.LogError(ex, "Failed to write audit log for {Method} {Endpoint}", method, endpoint);
             }
+        }
+
+        private static string ResolveAction(string method, string entity)
+        {
+            if (HttpMethods.IsPost(method)) return "CREATE";
+            if (HttpMethods.IsPut(method)) return "UPDATE";
+            return SoftDeleteEntities.Contains(entity) ? "SOFT_DELETE" : "DELETE";
         }
 
         private static string? Header(HttpContext http, string name)
