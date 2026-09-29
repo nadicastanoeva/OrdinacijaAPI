@@ -145,5 +145,64 @@ namespace OrdinacijaAPI.Repositories
             }
             return records;
         }
+
+        public async Task<IEnumerable<MedicalRecord>> GetDeletedAsync()
+        {
+            var records = new List<MedicalRecord>();
+            using var connection = new FbConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var query = "SELECT ID, APPOINTMENT_ID, PATIENT_ID, DOCTOR_ID, ANAMNESIS, DIAGNOSIS, THERAPY, RECORD_DATE FROM MEDICAL_RECORDS WHERE IS_DELETED = 1 ORDER BY RECORD_DATE DESC";
+            using var command = new FbCommand(query, connection);
+
+            using var reader = await command.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                records.Add(new MedicalRecord
+                {
+                    Id = reader.GetInt32(0),
+                    AppointmentId = reader.GetInt32(1),
+                    PatientId = reader.GetInt32(2),
+                    DoctorId = reader.GetInt32(3),
+                    Anamnesis = reader.IsDBNull(4) ? "" : reader.GetString(4),
+                    Diagnosis = reader.IsDBNull(5) ? "" : reader.GetString(5),
+                    Therapy = reader.IsDBNull(6) ? "" : reader.GetString(6),
+                    RecordDate = reader.GetDateTime(7)
+                });
+            }
+            return records;
+        }
+
+        public async Task<bool> SoftDeleteAsync(int id)
+        {
+            using var connection = new FbConnection(_connectionString);
+            await connection.OpenAsync();
+
+            using var command = new FbCommand("UPDATE MEDICAL_RECORDS SET IS_DELETED = 1 WHERE ID = @Id AND IS_DELETED = 0", connection);
+            command.Parameters.AddWithValue("@Id", id);
+            return await command.ExecuteNonQueryAsync() > 0;
+        }
+
+        public async Task<bool> RestoreAsync(int id)
+        {
+            using var connection = new FbConnection(_connectionString);
+            await connection.OpenAsync();
+
+            using var command = new FbCommand(
+                "UPDATE MEDICAL_RECORDS SET IS_DELETED = 0 WHERE ID = @Id AND IS_DELETED = 1 AND APPOINTMENT_ID IN (SELECT ID FROM APPOINTMENTS WHERE IS_DELETED = 0)",
+                connection);
+            command.Parameters.AddWithValue("@Id", id);
+            return await command.ExecuteNonQueryAsync() > 0;
+        }
+
+        public async Task<bool> PermanentDeleteAsync(int id)
+        {
+            using var connection = new FbConnection(_connectionString);
+            await connection.OpenAsync();
+
+            using var command = new FbCommand("DELETE FROM MEDICAL_RECORDS WHERE ID = @Id AND IS_DELETED = 1", connection);
+            command.Parameters.AddWithValue("@Id", id);
+            return await command.ExecuteNonQueryAsync() > 0;
+        }
     }
 }

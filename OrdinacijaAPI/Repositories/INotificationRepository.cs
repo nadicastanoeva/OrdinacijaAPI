@@ -13,5 +13,8 @@ namespace OrdinacijaAPI.Repositories
         Task<bool> MarkAsReadAsync(int id);
         Task<bool> MarkAllAsReadAsync(int? userId, int? patientId, int? doctorId);
         Task<bool> SoftDeleteAsync(int id);
+        Task<IEnumerable<Notification>> GetDeletedAsync();
+        Task<bool> RestoreAsync(int id);
+        Task<bool> PermanentDeleteAsync(int id);
     }
 }

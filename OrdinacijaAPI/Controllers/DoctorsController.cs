@@ -16,12 +16,26 @@ namespace OrdinacijaAPI.Controllers
             _doctorRepository = doctorRepository;
         }
 
+        private bool IsAdministrator() =>
+            string.Equals(Request.Headers["X-User-Role"].ToString(), Roles.Administrator, StringComparison.OrdinalIgnoreCase);
+
         [HttpGet]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(IEnumerable<Doctor>))]
         public async Task<ActionResult<IEnumerable<Doctor>>> GetDoctors()
         {
             var doctors = await _doctorRepository.GetAllAsync();
             return Ok(doctors);
+        }
+
+        [HttpGet("deleted")]
+        [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(IEnumerable<Doctor>))]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        public async Task<ActionResult<IEnumerable<Doctor>>> GetDeletedDoctors()
+        {
+            if (!IsAdministrator())
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = "Only administrators can view deleted doctors." });
+
+            return Ok(await _doctorRepository.GetDeletedAsync());
         }
 
         [HttpGet("{id}")]
@@ -80,6 +94,54 @@ namespace OrdinacijaAPI.Controllers
             }
 
             var deleted = await _doctorRepository.DeleteAsync(doctor);
+            if (!deleted)
+            {
+                return NotFound();
+            }
+
+            return NoContent();
+        }
+
+        [HttpPost("{id}/restore")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> RestoreDoctor(int id)
+        {
+            if (!IsAdministrator())
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = "Only administrators can restore doctors." });
+
+            var doctor = await _doctorRepository.GetDeletedByIdAsync(id);
+            if (doctor == null)
+            {
+                return NotFound();
+            }
+
+            var restored = await _doctorRepository.RestoreAsync(id);
+            if (!restored)
+            {
+                return NotFound();
+            }
+
+            return NoContent();
+        }
+
+        [HttpDelete("{id}/permanent")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> PermanentDeleteDoctor(int id)
+        {
+            if (!IsAdministrator())
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = "Only administrators can permanently delete doctors." });
+
+            var doctor = await _doctorRepository.GetDeletedByIdAsync(id);
+            if (doctor == null)
+            {
+                return NotFound(new { message = "Doctor must be deleted before it can be permanently removed." });
+            }
+
+            var deleted = await _doctorRepository.PermanentDeleteAsync(id);
             if (!deleted)
             {
                 return NotFound();

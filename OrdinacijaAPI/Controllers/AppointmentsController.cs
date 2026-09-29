@@ -215,6 +215,85 @@ namespace OrdinacijaAPI.Controllers
             }
         }
 
+        private bool IsAdministrator() =>
+    string.Equals(Request.Headers["X-User-Role"].ToString(), Roles.Administrator, StringComparison.OrdinalIgnoreCase);
+
+        [HttpGet("deleted")]
+        [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(IEnumerable<Appointment>))]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        public async Task<ActionResult<IEnumerable<Appointment>>> GetDeletedAppointments()
+        {
+            if (!IsAdministrator())
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = "Only administrators can view deleted appointments." });
+
+            var appointments = await _appointmentRepository.GetDeletedAsync();
+            return Ok(appointments ?? new List<Appointment>());
+        }
+
+        [HttpPost("{id}/restore")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
+        public async Task<IActionResult> RestoreAppointment(int id)
+        {
+            if (!IsAdministrator())
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = "Only administrators can restore appointments." });
+
+            var appointment = await _appointmentRepository.GetDeletedByIdAsync(id);
+            if (appointment == null)
+            {
+                return NotFound(new { message = "Deleted appointment not found." });
+            }
+
+            if (appointment.Status == "Scheduled" || appointment.Status == "In Progress")
+            {
+                bool hasConflict = await _appointmentRepository.HasConflictAsync(
+                    appointment.DoctorId,
+                    appointment.PatientId,
+                    appointment.AppointmentDate,
+                    appointment.AppointmentTime,
+                    id);
+
+                if (hasConflict)
+                {
+                    return Conflict(new { message = "The time slot is now taken by another appointment." });
+                }
+            }
+
+            var restored = await _appointmentRepository.RestoreAsync(id);
+            if (!restored)
+            {
+                return NotFound(new { message = "Deleted appointment not found." });
+            }
+
+            return NoContent();
+        }
+
+        [HttpDelete("{id}/permanent")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> PermanentDeleteAppointment(int id)
+        {
+            if (!IsAdministrator())
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = "Only administrators can permanently delete appointments." });
+
+            var appointment = await _appointmentRepository.GetDeletedByIdAsync(id);
+            if (appointment == null)
+            {
+                return NotFound(new { message = "Appointment must be deleted before it can be permanently removed." });
+            }
+
+            var deleted = await _appointmentRepository.PermanentDeleteAsync(id);
+            if (!deleted)
+            {
+                return NotFound(new { message = "Deleted appointment not found." });
+            }
+
+            return NoContent();
+        }
+
 
         [HttpGet("schedule")]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(IEnumerable<Appointment>))]

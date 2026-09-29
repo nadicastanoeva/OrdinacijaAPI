@@ -76,5 +76,39 @@ namespace OrdinacijaAPI.Controllers
             if (!success) return NotFound(new { message = "Notification not found." });
             return NoContent();
         }
+
+        private bool IsAdministrator() =>
+    string.Equals(Request.Headers["X-User-Role"].ToString(), Roles.Administrator, StringComparison.OrdinalIgnoreCase);
+
+        [HttpGet("deleted")]
+        public async Task<ActionResult<IEnumerable<Notification>>> GetDeleted()
+        {
+            if (!IsAdministrator())
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = "Only administrators can view deleted notifications." });
+
+            return Ok(await _notificationRepository.GetDeletedAsync());
+        }
+
+        [HttpPost("{id}/restore")]
+        public async Task<IActionResult> Restore(int id)
+        {
+            if (!IsAdministrator())
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = "Only administrators can restore notifications." });
+
+            var restored = await _notificationRepository.RestoreAsync(id);
+            if (!restored) return NotFound(new { message = "Deleted notification not found." });
+            return NoContent();
+        }
+
+        [HttpDelete("{id}/permanent")]
+        public async Task<IActionResult> PermanentDelete(int id)
+        {
+            if (!IsAdministrator())
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = "Only administrators can permanently delete notifications." });
+
+            var deleted = await _notificationRepository.PermanentDeleteAsync(id);
+            if (!deleted) return NotFound(new { message = "Notification must be deleted before it can be permanently removed." });
+            return NoContent();
+        }
     }
 }

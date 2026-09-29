@@ -136,6 +136,138 @@ namespace OrdinacijaAPI.Repositories
                 }
             }
         }
+        public async Task<IEnumerable<Patient>> GetDeletedAsync()
+        {
+            var patients = new List<Patient>();
+
+            using (var conn = new FbConnection(_connectionString))
+            {
+                await conn.OpenAsync();
+
+                using (var cmd = new FbCommand("SELECT ID, FIRSTNAME, LASTNAME, EMBG, PHONE, EMAIL, IS_DELETED FROM PATIENTS WHERE IS_DELETED = 1", conn))
+                using (var reader = await cmd.ExecuteReaderAsync())
+                {
+                    while (await reader.ReadAsync())
+                    {
+                        patients.Add(new Patient
+                        {
+                            Id = reader.GetInt32(0),
+                            FirstName = reader.GetString(1),
+                            LastName = reader.GetString(2),
+                            Embg = reader.IsDBNull(3) ? string.Empty : reader.GetString(3),
+                            Phone = reader.IsDBNull(4) ? string.Empty : reader.GetString(4),
+                            Email = reader.IsDBNull(5) ? string.Empty : reader.GetString(5),
+                            IsDeleted = !reader.IsDBNull(6) && reader.GetInt16(6) == 1
+                        });
+                    }
+                }
+            }
+
+            return patients;
+        }
+
+        public async Task<Patient?> GetDeletedByIdAsync(int id)
+        {
+            using (var conn = new FbConnection(_connectionString))
+            {
+                await conn.OpenAsync();
+
+                using (var cmd = new FbCommand("SELECT ID, FIRSTNAME, LASTNAME, EMBG, PHONE, EMAIL, IS_DELETED FROM PATIENTS WHERE ID = @Id AND IS_DELETED = 1", conn))
+                {
+                    cmd.Parameters.AddWithValue("@Id", id);
+
+                    using (var reader = await cmd.ExecuteReaderAsync())
+                    {
+                        if (await reader.ReadAsync())
+                        {
+                            return new Patient
+                            {
+                                Id = reader.GetInt32(0),
+                                FirstName = reader.GetString(1),
+                                LastName = reader.GetString(2),
+                                Embg = reader.IsDBNull(3) ? string.Empty : reader.GetString(3),
+                                Phone = reader.IsDBNull(4) ? string.Empty : reader.GetString(4),
+                                Email = reader.IsDBNull(5) ? string.Empty : reader.GetString(5),
+                                IsDeleted = !reader.IsDBNull(6) && reader.GetInt16(6) == 1
+                            };
+                        }
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        public async Task<bool> RestoreAsync(int id)
+        {
+            using (var conn = new FbConnection(_connectionString))
+            {
+                await conn.OpenAsync();
+
+                using (var cmd = new FbCommand("UPDATE PATIENTS SET IS_DELETED = 0 WHERE ID = @Id AND IS_DELETED = 1", conn))
+                {
+                    cmd.Parameters.AddWithValue("@Id", id);
+
+                    int rowsAffected = await cmd.ExecuteNonQueryAsync();
+                    return rowsAffected > 0;
+                }
+            }
+        }
+
+        public async Task<bool> PermanentDeleteAsync(int id)
+        {
+            using (var conn = new FbConnection(_connectionString))
+            {
+                await conn.OpenAsync();
+
+                using (var transaction = conn.BeginTransaction())
+                {
+                    try
+                    {
+                        string[] childStatements =
+                        {
+                    "DELETE FROM NOTIFICATIONS WHERE PATIENT_ID = @Id",
+                    "DELETE FROM NOTIFICATIONS WHERE RELATED_APPOINTMENT_ID IN (SELECT ID FROM APPOINTMENTS WHERE PATIENTID = @Id)",
+                    "DELETE FROM NOTIFICATIONS WHERE USER_ID IN (SELECT ID FROM USERS WHERE PATIENT_ID = @Id)",
+                    "DELETE FROM MEDICAL_RECORDS WHERE PATIENT_ID = @Id",
+                    "DELETE FROM MEDICAL_RECORDS WHERE APPOINTMENT_ID IN (SELECT ID FROM APPOINTMENTS WHERE PATIENTID = @Id)",
+                    "DELETE FROM APPOINTMENTS WHERE PATIENTID = @Id",
+                    "DELETE FROM USERS WHERE PATIENT_ID = @Id"
+                };
+
+                        foreach (var sql in childStatements)
+                        {
+                            using (var child = new FbCommand(sql, conn, transaction))
+                            {
+                                child.Parameters.AddWithValue("@Id", id);
+                                await child.ExecuteNonQueryAsync();
+                            }
+                        }
+
+                        int rowsAffected;
+                        using (var cmd = new FbCommand("DELETE FROM PATIENTS WHERE ID = @Id AND IS_DELETED = 1", conn, transaction))
+                        {
+                            cmd.Parameters.AddWithValue("@Id", id);
+                            rowsAffected = await cmd.ExecuteNonQueryAsync();
+                        }
+
+                        if (rowsAffected == 0)
+                        {
+                            transaction.Rollback();
+                            return false;
+                        }
+
+                        transaction.Commit();
+                        return true;
+                    }
+                    catch
+                    {
+                        transaction.Rollback();
+                        throw;
+                    }
+                }
+            }
+        }
 
         public async Task<bool> EmbgExistsAsync(string embg, int? excludeId)
         {

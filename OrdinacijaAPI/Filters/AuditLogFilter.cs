@@ -11,7 +11,7 @@ namespace OrdinacijaAPI.Filters
     public class AuditLogFilter : IAsyncActionFilter
     {
         private static readonly string[] SensitiveKeys = { "password", "pass", "pwd", "token", "secret" };
-        private static readonly string[] SoftDeleteEntities = { "Patients", "Doctors" };
+        private static readonly string[] SoftDeleteEntities = { "Patients", "Doctors", "Appointments", "MedicalRecord", "Notifications", "DoctorWorkingHours" };
         private readonly IAuditLogRepository _audit;
         private readonly ILogger<AuditLogFilter> _logger;
 
@@ -57,7 +57,7 @@ namespace OrdinacijaAPI.Filters
                 UserId = int.TryParse(http.Request.Headers["X-User-Id"], out var uid) ? uid : null,
                 Username = Header(http, "X-User-Name") ?? "anonymous",
                 UserRole = Header(http, "X-User-Role"),
-                Action = ResolveAction(method, entity),
+                Action = ResolveAction(method, entity, endpoint),
                 Entity = entity,
                 EntityId = ResolveEntityId(context, executed),
                 HttpMethod = method,
@@ -77,8 +77,10 @@ namespace OrdinacijaAPI.Filters
             }
         }
 
-        private static string ResolveAction(string method, string entity)
+        private static string ResolveAction(string method, string entity, string endpoint)
         {
+            if (endpoint.Contains("/restore", StringComparison.OrdinalIgnoreCase)) return "RESTORE";
+            if (endpoint.Contains("/permanent", StringComparison.OrdinalIgnoreCase)) return "HARD_DELETE";
             if (HttpMethods.IsPost(method)) return "CREATE";
             if (HttpMethods.IsPut(method)) return "UPDATE";
             return SoftDeleteEntities.Contains(entity) ? "SOFT_DELETE" : "DELETE";

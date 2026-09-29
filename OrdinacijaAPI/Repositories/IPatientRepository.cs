@@ -9,6 +9,10 @@ namespace OrdinacijaAPI.Repositories
         Task<int> CreateAsync(Patient patient);
         Task<bool> UpdateAsync(Patient patient);
         Task<bool> DeleteAsync(int id);
+        Task<IEnumerable<Patient>> GetDeletedAsync();
+        Task<Patient?> GetDeletedByIdAsync(int id);
+        Task<bool> RestoreAsync(int id);
+        Task<bool> PermanentDeleteAsync(int id);
         Task<bool> EmbgExistsAsync(string embg, int? excludeId);
     }
 }

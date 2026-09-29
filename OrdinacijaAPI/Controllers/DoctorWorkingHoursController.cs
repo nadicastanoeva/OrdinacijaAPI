@@ -44,5 +44,39 @@ namespace OrdinacijaAPI.Controllers
             return Ok(new { success });
         }
 
+        private bool IsAdministrator() =>
+    string.Equals(Request.Headers["X-User-Role"].ToString(), Roles.Administrator, StringComparison.OrdinalIgnoreCase);
+
+        [HttpGet("deleted")]
+        public async Task<ActionResult<IEnumerable<DoctorWorkingHours>>> GetDeleted([FromQuery] int doctorId)
+        {
+            if (!IsAdministrator())
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = "Only administrators can view deleted working hours." });
+
+            return Ok(await _repository.GetDeletedAsync(doctorId));
+        }
+
+        [HttpPost("{id}/restore")]
+        public async Task<IActionResult> Restore(int id)
+        {
+            if (!IsAdministrator())
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = "Only administrators can restore working hours." });
+
+            var restored = await _repository.RestoreAsync(id);
+            if (!restored) return NotFound(new { message = "Deleted entry not found." });
+            return NoContent();
+        }
+
+        [HttpDelete("{id}/permanent")]
+        public async Task<IActionResult> PermanentDelete(int id)
+        {
+            if (!IsAdministrator())
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = "Only administrators can permanently delete working hours." });
+
+            var deleted = await _repository.PermanentDeleteAsync(id);
+            if (!deleted) return NotFound(new { message = "Entry must be deleted before it can be permanently removed." });
+            return NoContent();
+        }
+
     }
 }

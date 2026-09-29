@@ -13,6 +13,9 @@ namespace OrdinacijaAPI.Repositories
         Task<IEnumerable<TimeSpan>> GetOccupiedSlotsAsync(int doctorId, DateTime date, int? ignoreId = null);
         Task<bool> IsSlotTakenAsync(int doctorId, DateTime date, TimeSpan time, int? excludeId);
         Task<IEnumerable<Appointment>> GetByDoctorAndDateAsync(int doctorId, DateTime date);
-
+        Task<IEnumerable<Appointment>> GetDeletedAsync();
+        Task<Appointment?> GetDeletedByIdAsync(int id);
+        Task<bool> RestoreAsync(int id);
+        Task<bool> PermanentDeleteAsync(int id);
     }
 }

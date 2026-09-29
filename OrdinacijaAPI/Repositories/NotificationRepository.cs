@@ -172,5 +172,37 @@ namespace OrdinacijaAPI.Repositories
             cmd.Parameters.AddWithValue("@Id", id);
             return await cmd.ExecuteNonQueryAsync() > 0;
         }
+
+        public async Task<IEnumerable<Notification>> GetDeletedAsync()
+        {
+            using var conn = new FbConnection(_connectionString);
+            await conn.OpenAsync();
+
+            string sql = $@"SELECT {SelectColumns} FROM NOTIFICATIONS
+                     WHERE IS_DELETED = 1
+                     ORDER BY CREATED_AT DESC";
+            using var cmd = new FbCommand(sql, conn);
+            return await ReadListAsync(cmd);
+        }
+
+        public async Task<bool> RestoreAsync(int id)
+        {
+            using var conn = new FbConnection(_connectionString);
+            await conn.OpenAsync();
+
+            using var cmd = new FbCommand("UPDATE NOTIFICATIONS SET IS_DELETED = 0 WHERE ID = @Id AND IS_DELETED = 1", conn);
+            cmd.Parameters.AddWithValue("@Id", id);
+            return await cmd.ExecuteNonQueryAsync() > 0;
+        }
+
+        public async Task<bool> PermanentDeleteAsync(int id)
+        {
+            using var conn = new FbConnection(_connectionString);
+            await conn.OpenAsync();
+
+            using var cmd = new FbCommand("DELETE FROM NOTIFICATIONS WHERE ID = @Id AND IS_DELETED = 1", conn);
+            cmd.Parameters.AddWithValue("@Id", id);
+            return await cmd.ExecuteNonQueryAsync() > 0;
+        }
     }
 }

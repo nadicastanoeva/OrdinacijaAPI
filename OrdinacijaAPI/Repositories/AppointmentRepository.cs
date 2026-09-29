@@ -20,23 +20,14 @@ namespace OrdinacijaAPI.Repositories
             {
                 await conn.OpenAsync();
 
-                string sql = "SELECT ID, DOCTORID, PATIENTID, APPOINTMENTDATE, APPOINTMENTTIME, STATUS, NOTES FROM APPOINTMENTS";
+                string sql = "SELECT ID, DOCTORID, PATIENTID, APPOINTMENTDATE, APPOINTMENTTIME, STATUS, NOTES FROM APPOINTMENTS WHERE IS_DELETED = 0";
 
                 using (var cmd = new FbCommand(sql, conn))
                 using (var reader = await cmd.ExecuteReaderAsync())
                 {
                     while (await reader.ReadAsync())
                     {
-                        appointments.Add(new Appointment
-                        {
-                            Id = reader.GetInt32(0),
-                            DoctorId = reader.IsDBNull(1) ? 0 : reader.GetInt32(1),
-                            PatientId = reader.IsDBNull(2) ? 0 : reader.GetInt32(2),
-                            AppointmentDate = reader.IsDBNull(3) ? DateTime.MinValue : reader.GetDateTime(3),
-                            AppointmentTime = reader.IsDBNull(4) ? TimeSpan.Zero : GetTimeSpanValue(reader.GetValue(4)),
-                            Status = reader.IsDBNull(5) ? string.Empty : reader.GetString(5),
-                            Notes = reader.IsDBNull(6) ? null : reader.GetString(6)
-                        });
+                        appointments.Add(MapAppointment(reader));
                     }
                 }
             }
@@ -50,7 +41,7 @@ namespace OrdinacijaAPI.Repositories
             {
                 await conn.OpenAsync();
 
-                string sql = "SELECT ID, DOCTORID, PATIENTID, APPOINTMENTDATE, APPOINTMENTTIME, STATUS, NOTES FROM APPOINTMENTS WHERE ID = @Id";
+                string sql = "SELECT ID, DOCTORID, PATIENTID, APPOINTMENTDATE, APPOINTMENTTIME, STATUS, NOTES FROM APPOINTMENTS WHERE ID = @Id AND IS_DELETED = 0";
 
                 using (var cmd = new FbCommand(sql, conn))
                 {
@@ -60,16 +51,7 @@ namespace OrdinacijaAPI.Repositories
                     {
                         if (await reader.ReadAsync())
                         {
-                            return new Appointment
-                            {
-                                Id = reader.GetInt32(0),
-                                DoctorId = reader.IsDBNull(1) ? 0 : reader.GetInt32(1),
-                                PatientId = reader.IsDBNull(2) ? 0 : reader.GetInt32(2),
-                                AppointmentDate = reader.IsDBNull(3) ? DateTime.MinValue : reader.GetDateTime(3),
-                                AppointmentTime = reader.IsDBNull(4) ? TimeSpan.Zero : GetTimeSpanValue(reader.GetValue(4)),
-                                Status = reader.IsDBNull(5) ? string.Empty : reader.GetString(5),
-                                Notes = reader.IsDBNull(6) ? null : reader.GetString(6)
-                            };
+                            return MapAppointment(reader);
                         }
                     }
                 }
@@ -90,7 +72,8 @@ namespace OrdinacijaAPI.Repositories
                     WHERE (DOCTORID = @DoctorId OR PATIENTID = @PatientId)
                       AND APPOINTMENTDATE = @AppointmentDate
                       AND APPOINTMENTTIME = @AppointmentTime
-                      AND STATUS IN ('Scheduled', 'In Progress')";
+                      AND STATUS IN ('Scheduled', 'In Progress')
+                      AND IS_DELETED = 0";
 
                 if (ignoreId.HasValue && ignoreId.Value > 0)
                 {
@@ -152,7 +135,7 @@ namespace OrdinacijaAPI.Repositories
                                  APPOINTMENTTIME = @AppointmentTime, 
                                  STATUS = @Status, 
                                  NOTES = @Notes 
-                             WHERE ID = @Id";
+                             WHERE ID = @Id AND IS_DELETED = 0";
 
                 using (var cmd = new FbCommand(sql, conn))
                 {
@@ -180,30 +163,33 @@ namespace OrdinacijaAPI.Repositories
                 {
                     try
                     {
-                        using (var softDeleteRecords = new FbCommand(
-                            "UPDATE MEDICAL_RECORDS SET IS_DELETED = 1 WHERE APPOINTMENT_ID = @Id", conn, transaction))
-                        {
-                            softDeleteRecords.Parameters.AddWithValue("@Id", id);
-                            await softDeleteRecords.ExecuteNonQueryAsync();
-                        }
-
-                        using (var delNotif = new FbCommand(
-                            "DELETE FROM NOTIFICATIONS WHERE RELATED_APPOINTMENT_ID = @Id", conn, transaction))
-                        {
-                            delNotif.Parameters.AddWithValue("@Id", id);
-                            await delNotif.ExecuteNonQueryAsync();
-                        }
-
                         int rowsAffected;
-                        using (var cmd = new FbCommand(
-                            "DELETE FROM APPOINTMENTS WHERE ID = @Id", conn, transaction))
+                        using (var cmd = new FbCommand("UPDATE APPOINTMENTS SET IS_DELETED = 1 WHERE ID = @Id AND IS_DELETED = 0", conn, transaction))
                         {
                             cmd.Parameters.AddWithValue("@Id", id);
                             rowsAffected = await cmd.ExecuteNonQueryAsync();
                         }
 
+                        if (rowsAffected == 0)
+                        {
+                            transaction.Rollback();
+                            return false;
+                        }
+
+                        using (var records = new FbCommand("UPDATE MEDICAL_RECORDS SET IS_DELETED = 1 WHERE APPOINTMENT_ID = @Id", conn, transaction))
+                        {
+                            records.Parameters.AddWithValue("@Id", id);
+                            await records.ExecuteNonQueryAsync();
+                        }
+
+                        using (var notifications = new FbCommand("UPDATE NOTIFICATIONS SET IS_DELETED = 1 WHERE RELATED_APPOINTMENT_ID = @Id", conn, transaction))
+                        {
+                            notifications.Parameters.AddWithValue("@Id", id);
+                            await notifications.ExecuteNonQueryAsync();
+                        }
+
                         transaction.Commit();
-                        return rowsAffected > 0;
+                        return true;
                     }
                     catch
                     {
@@ -223,11 +209,12 @@ namespace OrdinacijaAPI.Repositories
                 await conn.OpenAsync();
 
                 string sql = @"
-                                SELECT APPOINTMENTTIME 
-                                FROM APPOINTMENTS 
-                                WHERE DOCTORID = @DoctorId 
-                                AND APPOINTMENTDATE = @AppointmentDate 
-                                AND STATUS <> 'Canceled'";
+                    SELECT APPOINTMENTTIME 
+                    FROM APPOINTMENTS 
+                    WHERE DOCTORID = @DoctorId 
+                      AND APPOINTMENTDATE = @AppointmentDate 
+                      AND STATUS <> 'Canceled'
+                      AND IS_DELETED = 0";
 
                 if (ignoreId.HasValue && ignoreId.Value > 0)
                 {
@@ -260,14 +247,6 @@ namespace OrdinacijaAPI.Repositories
             return occupiedSlots;
         }
 
-        private static TimeSpan GetTimeSpanValue(object dbValue)
-        {
-            if (dbValue is TimeSpan ts) return ts;
-            if (dbValue is DateTime dt) return dt.TimeOfDay;
-            if (TimeSpan.TryParse(dbValue?.ToString(), out var parsed)) return parsed;
-            return TimeSpan.Zero;
-        }
-
         public async Task<bool> IsSlotTakenAsync(int doctorId, DateTime date, TimeSpan time, int? excludeId)
         {
             using (var conn = new FbConnection(_connectionString))
@@ -275,11 +254,12 @@ namespace OrdinacijaAPI.Repositories
                 await conn.OpenAsync();
 
                 string sql = @"
-            SELECT COUNT(*) FROM APPOINTMENTS
-            WHERE DOCTORID = @DoctorId
-              AND APPOINTMENTDATE = @AppointmentDate
-              AND APPOINTMENTTIME = @AppointmentTime
-              AND STATUS <> 'Canceled'";
+                    SELECT COUNT(*) FROM APPOINTMENTS
+                    WHERE DOCTORID = @DoctorId
+                      AND APPOINTMENTDATE = @AppointmentDate
+                      AND APPOINTMENTTIME = @AppointmentTime
+                      AND STATUS <> 'Canceled'
+                      AND IS_DELETED = 0";
 
                 if (excludeId.HasValue)
                 {
@@ -301,6 +281,7 @@ namespace OrdinacijaAPI.Repositories
                 }
             }
         }
+
         public async Task<IEnumerable<Appointment>> GetByDoctorAndDateAsync(int doctorId, DateTime date)
         {
             var appointments = new List<Appointment>();
@@ -310,9 +291,9 @@ namespace OrdinacijaAPI.Repositories
                 await conn.OpenAsync();
 
                 string sql = @"SELECT ID, DOCTORID, PATIENTID, APPOINTMENTDATE, APPOINTMENTTIME, STATUS, NOTES
-                       FROM APPOINTMENTS
-                       WHERE DOCTORID = @DoctorId AND APPOINTMENTDATE = @AppointmentDate
-                       ORDER BY APPOINTMENTTIME";
+                               FROM APPOINTMENTS
+                               WHERE DOCTORID = @DoctorId AND APPOINTMENTDATE = @AppointmentDate AND IS_DELETED = 0
+                               ORDER BY APPOINTMENTTIME";
 
                 using (var cmd = new FbCommand(sql, conn))
                 {
@@ -323,22 +304,177 @@ namespace OrdinacijaAPI.Repositories
                     {
                         while (await reader.ReadAsync())
                         {
-                            appointments.Add(new Appointment
-                            {
-                                Id = reader.GetInt32(0),
-                                DoctorId = reader.IsDBNull(1) ? 0 : reader.GetInt32(1),
-                                PatientId = reader.IsDBNull(2) ? 0 : reader.GetInt32(2),
-                                AppointmentDate = reader.IsDBNull(3) ? DateTime.MinValue : reader.GetDateTime(3),
-                                AppointmentTime = reader.IsDBNull(4) ? TimeSpan.Zero : GetTimeSpanValue(reader.GetValue(4)),
-                                Status = reader.IsDBNull(5) ? string.Empty : reader.GetString(5),
-                                Notes = reader.IsDBNull(6) ? null : reader.GetString(6)
-                            });
+                            appointments.Add(MapAppointment(reader));
                         }
                     }
                 }
             }
 
             return appointments;
+        }
+
+        public async Task<IEnumerable<Appointment>> GetDeletedAsync()
+        {
+            var appointments = new List<Appointment>();
+
+            using (var conn = new FbConnection(_connectionString))
+            {
+                await conn.OpenAsync();
+
+                string sql = "SELECT ID, DOCTORID, PATIENTID, APPOINTMENTDATE, APPOINTMENTTIME, STATUS, NOTES FROM APPOINTMENTS WHERE IS_DELETED = 1 ORDER BY APPOINTMENTDATE DESC, APPOINTMENTTIME DESC";
+
+                using (var cmd = new FbCommand(sql, conn))
+                using (var reader = await cmd.ExecuteReaderAsync())
+                {
+                    while (await reader.ReadAsync())
+                    {
+                        appointments.Add(MapAppointment(reader));
+                    }
+                }
+            }
+
+            return appointments;
+        }
+
+        public async Task<Appointment?> GetDeletedByIdAsync(int id)
+        {
+            using (var conn = new FbConnection(_connectionString))
+            {
+                await conn.OpenAsync();
+
+                string sql = "SELECT ID, DOCTORID, PATIENTID, APPOINTMENTDATE, APPOINTMENTTIME, STATUS, NOTES FROM APPOINTMENTS WHERE ID = @Id AND IS_DELETED = 1";
+
+                using (var cmd = new FbCommand(sql, conn))
+                {
+                    cmd.Parameters.AddWithValue("@Id", id);
+
+                    using (var reader = await cmd.ExecuteReaderAsync())
+                    {
+                        if (await reader.ReadAsync())
+                        {
+                            return MapAppointment(reader);
+                        }
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        public async Task<bool> RestoreAsync(int id)
+        {
+            using (var conn = new FbConnection(_connectionString))
+            {
+                await conn.OpenAsync();
+
+                using (var transaction = conn.BeginTransaction())
+                {
+                    try
+                    {
+                        int rowsAffected;
+                        using (var cmd = new FbCommand("UPDATE APPOINTMENTS SET IS_DELETED = 0 WHERE ID = @Id AND IS_DELETED = 1", conn, transaction))
+                        {
+                            cmd.Parameters.AddWithValue("@Id", id);
+                            rowsAffected = await cmd.ExecuteNonQueryAsync();
+                        }
+
+                        if (rowsAffected == 0)
+                        {
+                            transaction.Rollback();
+                            return false;
+                        }
+
+                        using (var records = new FbCommand("UPDATE MEDICAL_RECORDS SET IS_DELETED = 0 WHERE APPOINTMENT_ID = @Id", conn, transaction))
+                        {
+                            records.Parameters.AddWithValue("@Id", id);
+                            await records.ExecuteNonQueryAsync();
+                        }
+
+                        using (var notifications = new FbCommand("UPDATE NOTIFICATIONS SET IS_DELETED = 0 WHERE RELATED_APPOINTMENT_ID = @Id", conn, transaction))
+                        {
+                            notifications.Parameters.AddWithValue("@Id", id);
+                            await notifications.ExecuteNonQueryAsync();
+                        }
+
+                        transaction.Commit();
+                        return true;
+                    }
+                    catch
+                    {
+                        transaction.Rollback();
+                        throw;
+                    }
+                }
+            }
+        }
+
+        public async Task<bool> PermanentDeleteAsync(int id)
+        {
+            using (var conn = new FbConnection(_connectionString))
+            {
+                await conn.OpenAsync();
+
+                using (var transaction = conn.BeginTransaction())
+                {
+                    try
+                    {
+                        using (var notifications = new FbCommand("DELETE FROM NOTIFICATIONS WHERE RELATED_APPOINTMENT_ID = @Id", conn, transaction))
+                        {
+                            notifications.Parameters.AddWithValue("@Id", id);
+                            await notifications.ExecuteNonQueryAsync();
+                        }
+
+                        using (var records = new FbCommand("DELETE FROM MEDICAL_RECORDS WHERE APPOINTMENT_ID = @Id", conn, transaction))
+                        {
+                            records.Parameters.AddWithValue("@Id", id);
+                            await records.ExecuteNonQueryAsync();
+                        }
+
+                        int rowsAffected;
+                        using (var cmd = new FbCommand("DELETE FROM APPOINTMENTS WHERE ID = @Id AND IS_DELETED = 1", conn, transaction))
+                        {
+                            cmd.Parameters.AddWithValue("@Id", id);
+                            rowsAffected = await cmd.ExecuteNonQueryAsync();
+                        }
+
+                        if (rowsAffected == 0)
+                        {
+                            transaction.Rollback();
+                            return false;
+                        }
+
+                        transaction.Commit();
+                        return true;
+                    }
+                    catch
+                    {
+                        transaction.Rollback();
+                        throw;
+                    }
+                }
+            }
+        }
+
+        private static Appointment MapAppointment(FbDataReader reader)
+        {
+            return new Appointment
+            {
+                Id = reader.GetInt32(0),
+                DoctorId = reader.IsDBNull(1) ? 0 : reader.GetInt32(1),
+                PatientId = reader.IsDBNull(2) ? 0 : reader.GetInt32(2),
+                AppointmentDate = reader.IsDBNull(3) ? DateTime.MinValue : reader.GetDateTime(3),
+                AppointmentTime = reader.IsDBNull(4) ? TimeSpan.Zero : GetTimeSpanValue(reader.GetValue(4)),
+                Status = reader.IsDBNull(5) ? string.Empty : reader.GetString(5),
+                Notes = reader.IsDBNull(6) ? null : reader.GetString(6)
+            };
+        }
+
+        private static TimeSpan GetTimeSpanValue(object dbValue)
+        {
+            if (dbValue is TimeSpan ts) return ts;
+            if (dbValue is DateTime dt) return dt.TimeOfDay;
+            if (TimeSpan.TryParse(dbValue?.ToString(), out var parsed)) return parsed;
+            return TimeSpan.Zero;
         }
     }
 }

@@ -98,5 +98,73 @@ namespace OrdinacijaAPI.Controllers
 
             return NoContent();
         }
+
+        private bool IsAdministrator() =>
+    string.Equals(Request.Headers["X-User-Role"].ToString(), Roles.Administrator, StringComparison.OrdinalIgnoreCase);
+
+        [HttpGet("deleted")]
+        [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(IEnumerable<Patient>))]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        public async Task<ActionResult<IEnumerable<Patient>>> GetDeletedPatients()
+        {
+            if (!IsAdministrator())
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = "Only administrators can view deleted patients." });
+
+            return Ok(await _patientRepository.GetDeletedAsync());
+        }
+
+        [HttpPost("{id}/restore")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
+        public async Task<IActionResult> RestorePatient(int id)
+        {
+            if (!IsAdministrator())
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = "Only administrators can restore patients." });
+
+            var patient = await _patientRepository.GetDeletedByIdAsync(id);
+            if (patient == null)
+            {
+                return NotFound();
+            }
+
+            if (await _patientRepository.EmbgExistsAsync(patient.Embg, null))
+            {
+                return Conflict(new { message = "An active patient with this EMBG already exists." });
+            }
+
+            var restored = await _patientRepository.RestoreAsync(id);
+            if (!restored)
+            {
+                return NotFound();
+            }
+
+            return NoContent();
+        }
+
+        [HttpDelete("{id}/permanent")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<IActionResult> PermanentDeletePatient(int id)
+        {
+            if (!IsAdministrator())
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = "Only administrators can permanently delete patients." });
+
+            var patient = await _patientRepository.GetDeletedByIdAsync(id);
+            if (patient == null)
+            {
+                return NotFound(new { message = "Patient must be deleted before it can be permanently removed." });
+            }
+
+            var deleted = await _patientRepository.PermanentDeleteAsync(id);
+            if (!deleted)
+            {
+                return NotFound();
+            }
+
+            return NoContent();
+        }
     }
 }
