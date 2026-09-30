@@ -17,6 +17,9 @@ namespace OrdinacijaAPI.Controllers
             _connectionString = configuration.GetConnectionString("FirebirdConnection")!;
         }
 
+        private bool IsAdministrator() =>
+            string.Equals(Request.Headers["X-User-Role"].ToString(), Roles.Administrator, StringComparison.OrdinalIgnoreCase);
+
         private static async Task<int> ScalarAsync(FbConnection conn, string sql)
         {
             using var cmd = new FbCommand(sql, conn);
@@ -43,6 +46,9 @@ namespace OrdinacijaAPI.Controllers
         [HttpGet("overview")]
         public async Task<ActionResult<StatsOverview>> GetOverview()
         {
+            if (!IsAdministrator())
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = "Only administrators can view statistics." });
+
             var culture = CultureInfo.InvariantCulture;
             DateTime today = DateTime.Today;
 
