@@ -13,7 +13,7 @@ namespace OrdinacijaAPI.Repositories
         }
 
         private const string SelectColumns =
-            "ID, USER_ID, PATIENT_ID, DOCTOR_ID, TITLE, MESSAGE, TYPE, IS_READ, CREATED_AT, RELATED_APPOINTMENT_ID";
+                "ID, USER_ID, PATIENT_ID, DOCTOR_ID, TITLE, MESSAGE, TYPE, IS_READ, CREATED_AT, RELATED_APPOINTMENT_ID, DELETED_AT";
 
         public async Task<int> CreateAsync(Notification notification)
         {
@@ -168,7 +168,7 @@ namespace OrdinacijaAPI.Repositories
             using var conn = new FbConnection(_connectionString);
             await conn.OpenAsync();
 
-            using var cmd = new FbCommand("UPDATE NOTIFICATIONS SET IS_DELETED = 1 WHERE ID = @Id", conn);
+            using var cmd = new FbCommand("UPDATE NOTIFICATIONS SET IS_DELETED = 1, DELETED_AT = CURRENT_TIMESTAMP WHERE ID = @Id AND IS_DELETED = 0", conn);
             cmd.Parameters.AddWithValue("@Id", id);
             return await cmd.ExecuteNonQueryAsync() > 0;
         }
@@ -179,8 +179,8 @@ namespace OrdinacijaAPI.Repositories
             await conn.OpenAsync();
 
             string sql = $@"SELECT {SelectColumns} FROM NOTIFICATIONS
-                     WHERE IS_DELETED = 1
-                     ORDER BY CREATED_AT DESC";
+                    WHERE IS_DELETED = 1
+                    ORDER BY DELETED_AT DESC NULLS LAST, CREATED_AT DESC";
             using var cmd = new FbCommand(sql, conn);
             return await ReadListAsync(cmd);
         }
@@ -190,7 +190,7 @@ namespace OrdinacijaAPI.Repositories
             using var conn = new FbConnection(_connectionString);
             await conn.OpenAsync();
 
-            using var cmd = new FbCommand("UPDATE NOTIFICATIONS SET IS_DELETED = 0 WHERE ID = @Id AND IS_DELETED = 1", conn);
+            using var cmd = new FbCommand("UPDATE NOTIFICATIONS SET IS_DELETED = 0, DELETED_AT = NULL WHERE ID = @Id AND IS_DELETED = 1", conn);
             cmd.Parameters.AddWithValue("@Id", id);
             return await cmd.ExecuteNonQueryAsync() > 0;
         }

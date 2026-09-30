@@ -9,5 +9,6 @@
         public TimeSpan WorkEndTime { get; set; } = new TimeSpan(16, 0, 0);
         public string? WorkDays { get; set; }
         public string Password { get; set; } = string.Empty;
+        public string? Phone { get; set; }
     }
 }

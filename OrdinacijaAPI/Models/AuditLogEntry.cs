@@ -15,6 +15,7 @@
         public int? StatusCode { get; set; }
         public string? IpAddress { get; set; }
         public string? Details { get; set; }
+        public bool CanRestore { get; set; }
     }
 
     public class AuditLogQuery

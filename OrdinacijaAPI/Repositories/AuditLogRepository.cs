@@ -1,5 +1,6 @@
 ﻿using FirebirdSql.Data.FirebirdClient;
 using OrdinacijaAPI.Models;
+using System.Text.Json;
 
 namespace OrdinacijaAPI.Repositories
 {
@@ -7,6 +8,7 @@ namespace OrdinacijaAPI.Repositories
     {
         Task AddAsync(AuditLogEntry entry);
         Task<AuditLogPage> QueryAsync(AuditLogQuery query);
+        Task<string?> GetSnapshotAsync(string entity, string id);
     }
 
     public class AuditLogRepository : IAuditLogRepository
@@ -78,32 +80,106 @@ namespace OrdinacijaAPI.Repositories
                 ORDER BY ID DESC
                 OFFSET {(page - 1) * size} ROWS FETCH NEXT {size} ROWS ONLY";
 
-            using var cmd = new FbCommand(sql, conn);
-            foreach (var p in ps) cmd.Parameters.Add(Clone(p));
-            using var r = await cmd.ExecuteReaderAsync();
-            while (await r.ReadAsync())
+            using (var cmd = new FbCommand(sql, conn))
             {
-                result.Items.Add(new AuditLogEntry
+                foreach (var p in ps) cmd.Parameters.Add(Clone(p));
+                using var r = await cmd.ExecuteReaderAsync();
+                while (await r.ReadAsync())
                 {
-                    Id = r.GetInt32(0),
-                    LogTime = r.GetDateTime(1),
-                    UserId = r.IsDBNull(2) ? null : r.GetInt32(2),
-                    Username = r.IsDBNull(3) ? null : r.GetString(3),
-                    UserRole = r.IsDBNull(4) ? null : r.GetString(4),
-                    Action = r.GetString(5),
-                    Entity = r.GetString(6),
-                    EntityId = r.IsDBNull(7) ? null : r.GetString(7),
-                    HttpMethod = r.IsDBNull(8) ? null : r.GetString(8),
-                    Endpoint = r.IsDBNull(9) ? null : r.GetString(9),
-                    StatusCode = r.IsDBNull(10) ? null : r.GetInt32(10),
-                    IpAddress = r.IsDBNull(11) ? null : r.GetString(11),
-                    Details = r.IsDBNull(12) ? null : r.GetString(12)
-                });
+                    result.Items.Add(new AuditLogEntry
+                    {
+                        Id = r.GetInt32(0),
+                        LogTime = r.GetDateTime(1),
+                        UserId = r.IsDBNull(2) ? null : r.GetInt32(2),
+                        Username = r.IsDBNull(3) ? null : r.GetString(3),
+                        UserRole = r.IsDBNull(4) ? null : r.GetString(4),
+                        Action = r.GetString(5),
+                        Entity = r.GetString(6),
+                        EntityId = r.IsDBNull(7) ? null : r.GetString(7),
+                        HttpMethod = r.IsDBNull(8) ? null : r.GetString(8),
+                        Endpoint = r.IsDBNull(9) ? null : r.GetString(9),
+                        StatusCode = r.IsDBNull(10) ? null : r.GetInt32(10),
+                        IpAddress = r.IsDBNull(11) ? null : r.GetString(11),
+                        Details = r.IsDBNull(12) ? null : r.GetString(12)
+                    });
+                }
             }
+
+            foreach (var item in result.Items.Where(i => i.Action == "SOFT_DELETE" && i.EntityId != null))
+            {
+                item.CanRestore = await IsCurrentlyDeletedAsync(item.Entity, item.EntityId!);
+            }
+
             return result;
         }
 
         private static FbParameter Clone(FbParameter p) => new(p.ParameterName, p.Value);
         private static string? Trunc(string? s, int max) => s == null ? null : (s.Length <= max ? s : s[..max]);
+
+        private static readonly Dictionary<string, string> SnapshotTables = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["Patients"] = "PATIENTS",
+            ["Doctors"] = "DOCTORS",
+            ["Appointments"] = "APPOINTMENTS",
+            ["MedicalRecord"] = "MEDICAL_RECORDS",
+            ["Notifications"] = "NOTIFICATIONS",
+            ["DoctorWorkingHours"] = "DOCTORWORKINGHOURS",
+            ["DoctorReviews"] = "REVIEWS"
+        };
+
+        private static readonly HashSet<string> RestorableEntities = new(StringComparer.OrdinalIgnoreCase)
+{
+    "Patients", "Doctors", "Appointments", "MedicalRecord", "Notifications", "DoctorWorkingHours"
+};
+
+        public async Task<string?> GetSnapshotAsync(string entity, string id)
+        {
+            if (!SnapshotTables.TryGetValue(entity, out var table) || !int.TryParse(id, out var key)) return null;
+
+            try
+            {
+                using var conn = new FbConnection(_connectionString);
+                await conn.OpenAsync();
+                using var cmd = new FbCommand($"SELECT * FROM {table} WHERE ID = @Id", conn);
+                cmd.Parameters.AddWithValue("@Id", key);
+                using var reader = await cmd.ExecuteReaderAsync();
+                if (!await reader.ReadAsync()) return null;
+
+                var row = new Dictionary<string, object?>();
+                for (int i = 0; i < reader.FieldCount; i++)
+                {
+                    string name = reader.GetName(i);
+                    if (name.Contains("PASS", StringComparison.OrdinalIgnoreCase)) continue;
+                    row[name] = reader.IsDBNull(i) ? null : reader.GetValue(i);
+                }
+
+                return JsonSerializer.Serialize(row);
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        private async Task<bool> IsCurrentlyDeletedAsync(string entity, string id)
+        {
+            if (!RestorableEntities.Contains(entity) || !SnapshotTables.TryGetValue(entity, out var table) || !int.TryParse(id, out var key))
+                return false;
+
+            try
+            {
+                using var conn = new FbConnection(_connectionString);
+                await conn.OpenAsync();
+                using var cmd = new FbCommand($"SELECT IS_DELETED FROM {table} WHERE ID = @Id", conn);
+                cmd.Parameters.AddWithValue("@Id", key);
+                var value = await cmd.ExecuteScalarAsync();
+                return value != null && value != DBNull.Value && Convert.ToInt32(value) == 1;
+            }
+            catch
+            {
+                return false;
+            }
+        }
     }
+
 }

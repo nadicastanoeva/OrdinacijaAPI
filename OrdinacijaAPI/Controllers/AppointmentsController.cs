@@ -191,11 +191,27 @@ namespace OrdinacijaAPI.Controllers
 
         [HttpDelete("{id}")]
         [ProducesResponseType(StatusCodes.Status204NoContent)]
+        [ProducesResponseType(StatusCodes.Status403Forbidden)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
+        [ProducesResponseType(StatusCodes.Status409Conflict)]
         public async Task<IActionResult> DeleteAppointment(int id)
         {
+            if (!IsAdministrator())
+                return StatusCode(StatusCodes.Status403Forbidden, new { message = "Only administrators can delete appointments." });
+
             try
             {
+                var appointment = await _appointmentRepository.GetByIdAsync(id);
+                if (appointment == null)
+                {
+                    return NotFound(new { message = "Appointment not found for deletion." });
+                }
+
+                if (appointment.Status != "Canceled" && appointment.Status != "Completed")
+                {
+                    return Conflict(new { message = "Only canceled or completed appointments can be deleted." });
+                }
+
                 var deleted = await _appointmentRepository.DeleteAsync(id);
                 if (!deleted)
                 {

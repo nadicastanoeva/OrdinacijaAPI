@@ -30,6 +30,16 @@ namespace OrdinacijaAPI.Filters
 
             string? details = isWrite ? BuildDetails(context) : null;
 
+            if (isWrite && (HttpMethods.IsDelete(method) || http.Request.Path.Value!.Contains("/restore", StringComparison.OrdinalIgnoreCase)))
+            {
+                string? controllerName = (context.ActionDescriptor as ControllerActionDescriptor)?.ControllerName;
+                if (controllerName != null && context.RouteData.Values.TryGetValue("id", out var recordId) && recordId != null)
+                {
+                    string? snapshot = await _audit.GetSnapshotAsync(controllerName, recordId.ToString()!);
+                    if (snapshot != null) details = snapshot;
+                }
+            }
+
             var executed = await next();
 
             if (!isWrite) return;

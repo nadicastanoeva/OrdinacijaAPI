@@ -14,5 +14,6 @@ namespace OrdinacijaAPI.Repositories
         Task<bool> RestoreAsync(int id);
         Task<bool> PermanentDeleteAsync(int id);
         Task<bool> EmbgExistsAsync(string embg, int? excludeId);
+        Task<PagedResult<Patient>> GetPagedAsync(string? search, string? sort, bool desc, int page, int pageSize);
     }
 }

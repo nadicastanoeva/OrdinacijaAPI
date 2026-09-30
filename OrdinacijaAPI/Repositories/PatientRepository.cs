@@ -292,5 +292,55 @@ namespace OrdinacijaAPI.Repositories
                 }
             }
         }
+        public async Task<PagedResult<Patient>> GetPagedAsync(string? search, string? sort, bool desc, int page, int pageSize)
+        {
+            page = Math.Max(page, 1);
+            pageSize = Math.Clamp(pageSize, 1, 100);
+            string dir = desc ? "DESC" : "ASC";
+            string orderBy = sort?.ToLowerInvariant() switch
+            {
+                "embg" => $"EMBG {dir}",
+                "phone" => $"PHONE {dir}, LASTNAME ASC",
+                "email" => $"EMAIL {dir}, LASTNAME ASC",
+                _ => $"LASTNAME {dir}, FIRSTNAME {dir}"
+            };
+
+            bool hasSearch = !string.IsNullOrWhiteSpace(search);
+            string pattern = "%" + search?.Trim().ToUpperInvariant() + "%";
+            string where = "IS_DELETED = 0";
+            if (hasSearch)
+                where += " AND (UPPER(FIRSTNAME || ' ' || LASTNAME) LIKE @Search OR UPPER(LASTNAME || ' ' || FIRSTNAME) LIKE @Search OR EMBG LIKE @Search OR PHONE LIKE @Search OR UPPER(EMAIL) LIKE @Search)";
+
+            var result = new PagedResult<Patient> { PageNumber = page, PageSize = pageSize };
+
+            using var conn = new FbConnection(_connectionString);
+            await conn.OpenAsync();
+
+            using (var countCmd = new FbCommand($"SELECT COUNT(*) FROM PATIENTS WHERE {where}", conn))
+            {
+                if (hasSearch) countCmd.Parameters.AddWithValue("@Search", pattern);
+                result.TotalCount = Convert.ToInt32(await countCmd.ExecuteScalarAsync());
+            }
+
+            string sql = $"SELECT ID, FIRSTNAME, LASTNAME, EMBG, PHONE, EMAIL, IS_DELETED FROM PATIENTS WHERE {where} ORDER BY {orderBy} OFFSET {(page - 1) * pageSize} ROWS FETCH NEXT {pageSize} ROWS ONLY";
+            using var cmd = new FbCommand(sql, conn);
+            if (hasSearch) cmd.Parameters.AddWithValue("@Search", pattern);
+            using var reader = await cmd.ExecuteReaderAsync();
+            while (await reader.ReadAsync())
+            {
+                result.Items.Add(new Patient
+                {
+                    Id = reader.GetInt32(0),
+                    FirstName = reader.GetString(1),
+                    LastName = reader.GetString(2),
+                    Embg = reader.IsDBNull(3) ? string.Empty : reader.GetString(3),
+                    Phone = reader.IsDBNull(4) ? string.Empty : reader.GetString(4),
+                    Email = reader.IsDBNull(5) ? string.Empty : reader.GetString(5),
+                    IsDeleted = !reader.IsDBNull(6) && reader.GetInt16(6) == 1
+                });
+            }
+
+            return result;
+        }
     }
 }

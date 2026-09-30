@@ -13,5 +13,6 @@ namespace OrdinacijaAPI.Repositories
         Task<Doctor?> GetDeletedByIdAsync(int id);
         Task<bool> RestoreAsync(int id);
         Task<bool> PermanentDeleteAsync(int id);
+        Task<PagedResult<Doctor>> GetPagedAsync(string? search, string? sort, bool desc, int page, int pageSize);
     }
 }

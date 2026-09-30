@@ -23,6 +23,13 @@ namespace OrdinacijaAPI.Controllers
             var patients = await _patientRepository.GetAllAsync();
             return Ok(patients);
         }
+        [HttpGet("paged")]
+        public async Task<ActionResult<PagedResult<Patient>>> GetPaged(
+            [FromQuery] string? search, [FromQuery] string? sort, [FromQuery] bool desc,
+            [FromQuery] int page = 1, [FromQuery] int pageSize = 10)
+        {
+            return Ok(await _patientRepository.GetPagedAsync(search, sort, desc, page, pageSize));
+        }
 
         [HttpGet("{id}")]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(Patient))]

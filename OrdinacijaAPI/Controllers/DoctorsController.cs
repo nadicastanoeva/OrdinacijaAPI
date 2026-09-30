@@ -38,6 +38,18 @@ namespace OrdinacijaAPI.Controllers
             return Ok(await _doctorRepository.GetDeletedAsync());
         }
 
+        [HttpGet("paged")]
+        [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(PagedResult<Doctor>))]
+        public async Task<ActionResult<PagedResult<Doctor>>> GetPaged(
+            [FromQuery] string? search,
+            [FromQuery] string? sort,
+            [FromQuery] bool desc,
+            [FromQuery] int page = 1,
+            [FromQuery] int pageSize = 10)
+        {
+            return Ok(await _doctorRepository.GetPagedAsync(search, sort, desc, page, pageSize));
+        }
+
         [HttpGet("{id}")]
         [ProducesResponseType(StatusCodes.Status200OK, Type = typeof(Doctor))]
         [ProducesResponseType(StatusCodes.Status404NotFound)]

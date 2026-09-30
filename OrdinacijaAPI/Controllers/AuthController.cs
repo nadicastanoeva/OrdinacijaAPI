@@ -120,7 +120,8 @@ namespace OrdinacijaAPI.Controllers
                 Specialty = model.Specialty ?? string.Empty,
                 WorkStartTime = model.WorkStartTime,
                 WorkEndTime = model.WorkEndTime,
-                WorkDays = model.WorkDays ?? "1,2,3,4,5"
+                WorkDays = model.WorkDays ?? "1,2,3,4,5",
+                Phone = model.Phone
             };
             var newDoctorId = await _doctorRepository.CreateAsync(doctor);
 
