@@ -11,6 +11,7 @@ namespace OrdinacijaAPI.Repositories
         Task<int> CreateUserAsync(User user);
         Task<bool> UsernameExistsAsync(string username);
         Task<List<int>> GetAdminUserIdsAsync();
+        Task<User?> GetByIdAsync(int id);
     }
 
     public class UserRepository : IUserRepository
@@ -126,6 +127,29 @@ namespace OrdinacijaAPI.Repositories
                 ids.Add(Convert.ToInt32(reader["ID"]));
             }
             return ids;
+        }
+        public async Task<User?> GetByIdAsync(int id)
+        {
+            using var connection = new FbConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var query = "SELECT ID, USERNAME, ROLE, PATIENT_ID, DOCTOR_ID FROM USERS WHERE ID = @Id";
+            using var command = new FbCommand(query, connection);
+            command.Parameters.AddWithValue("@Id", id);
+
+            using var reader = await command.ExecuteReaderAsync();
+            if (await reader.ReadAsync())
+            {
+                return new User
+                {
+                    Id = Convert.ToInt32(reader["ID"]),
+                    Username = reader["USERNAME"].ToString()!,
+                    Role = reader["ROLE"].ToString()!,
+                    PatientId = reader["PATIENT_ID"] == DBNull.Value ? null : Convert.ToInt32(reader["PATIENT_ID"]),
+                    DoctorId = reader["DOCTOR_ID"] == DBNull.Value ? null : Convert.ToInt32(reader["DOCTOR_ID"])
+                };
+            }
+            return null;
         }
     }
 }

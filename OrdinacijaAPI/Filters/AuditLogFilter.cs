@@ -11,7 +11,8 @@ namespace OrdinacijaAPI.Filters
     public class AuditLogFilter : IAsyncActionFilter
     {
         private static readonly string[] SensitiveKeys = { "password", "pass", "pwd", "token", "secret" };
-        private static readonly string[] SoftDeleteEntities = { "Patients", "Doctors", "Appointments", "MedicalRecord", "Notifications", "DoctorWorkingHours" };
+        private static readonly string[] SoftDeleteEntities = { "Patients", "Doctors", "Appointments",
+            "MedicalRecord", "Notifications", "DoctorWorkingHours", "DoctorReviews" };
         private readonly IAuditLogRepository _audit;
         private readonly ILogger<AuditLogFilter> _logger;
 
@@ -52,19 +53,22 @@ namespace OrdinacijaAPI.Filters
             if (entity == "Auth" && endpoint.Contains("/login", StringComparison.OrdinalIgnoreCase)) return;
             if (entity == "AuditLog") return;
 
+            bool anonymousReview = entity == "DoctorReviews" && HttpMethods.IsPost(method) &&
+                context.ActionArguments.Values.OfType<DoctorReviewCreateDto>().Any(d => d.IsAnonymous);
+
             var entry = new AuditLogEntry
             {
-                UserId = int.TryParse(http.Request.Headers["X-User-Id"], out var uid) ? uid : null,
-                Username = Header(http, "X-User-Name") ?? "anonymous",
-                UserRole = Header(http, "X-User-Role"),
+                UserId = !anonymousReview && int.TryParse(http.Request.Headers["X-User-Id"], out var uid) ? uid : null,
+                Username = anonymousReview ? "anonymous" : (Header(http, "X-User-Name") ?? "anonymous"),
+                UserRole = anonymousReview ? null : Header(http, "X-User-Role"),
                 Action = ResolveAction(method, entity, endpoint),
                 Entity = entity,
                 EntityId = ResolveEntityId(context, executed),
                 HttpMethod = method,
                 Endpoint = endpoint,
                 StatusCode = status,
-                IpAddress = http.Connection.RemoteIpAddress?.ToString(),
-                Details = details
+                IpAddress = anonymousReview ? null : http.Connection.RemoteIpAddress?.ToString(),
+                Details = anonymousReview ? null : details
             };
 
             try
