@@ -188,11 +188,52 @@ namespace OrdinacijaAPI.Repositories
             using var connection = new FbConnection(_connectionString);
             await connection.OpenAsync();
 
-            using var command = new FbCommand(
-                "UPDATE MEDICAL_RECORDS SET IS_DELETED = 0 WHERE ID = @Id AND IS_DELETED = 1 AND APPOINTMENT_ID IN (SELECT ID FROM APPOINTMENTS WHERE IS_DELETED = 0)",
-                connection);
-            command.Parameters.AddWithValue("@Id", id);
-            return await command.ExecuteNonQueryAsync() > 0;
+            using var transaction = connection.BeginTransaction();
+            try
+            {
+                // Najdi go terminot na izbrishaniot karton
+                int appointmentId;
+                using (var find = new FbCommand(
+                    "SELECT APPOINTMENT_ID FROM MEDICAL_RECORDS WHERE ID = @Id AND IS_DELETED = 1",
+                    connection, transaction))
+                {
+                    find.Parameters.AddWithValue("@Id", id);
+                    var result = await find.ExecuteScalarAsync();
+                    if (result == null || result == DBNull.Value)
+                    {
+                        transaction.Rollback();
+                        return false;
+                    }
+                    appointmentId = Convert.ToInt32(result);
+                }
+
+                // Ako terminot e izbrishan, vrati go i nego
+                using (var appt = new FbCommand(
+                    "UPDATE APPOINTMENTS SET IS_DELETED = 0 WHERE ID = @AppId AND IS_DELETED = 1",
+                    connection, transaction))
+                {
+                    appt.Parameters.AddWithValue("@AppId", appointmentId);
+                    await appt.ExecuteNonQueryAsync();
+                }
+
+                // Vrati go kartonot
+                int rows;
+                using (var rec = new FbCommand(
+                    "UPDATE MEDICAL_RECORDS SET IS_DELETED = 0 WHERE ID = @Id AND IS_DELETED = 1",
+                    connection, transaction))
+                {
+                    rec.Parameters.AddWithValue("@Id", id);
+                    rows = await rec.ExecuteNonQueryAsync();
+                }
+
+                transaction.Commit();
+                return rows > 0;
+            }
+            catch
+            {
+                transaction.Rollback();
+                throw;
+            }
         }
 
         public async Task<bool> PermanentDeleteAsync(int id)

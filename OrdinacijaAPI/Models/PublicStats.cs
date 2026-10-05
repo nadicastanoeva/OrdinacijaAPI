@@ -4,6 +4,9 @@
     {
         public string Name { get; set; } = string.Empty;
         public string Specialty { get; set; } = string.Empty;
+        public string WorkStart { get; set; } = "08:00";
+        public string WorkEnd { get; set; } = "16:00";
+        public string WorkDays { get; set; } = "1,2,3,4,5";
     }
 
     public class PublicStats

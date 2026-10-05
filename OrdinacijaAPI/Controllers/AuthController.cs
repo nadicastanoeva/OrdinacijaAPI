@@ -59,28 +59,57 @@ namespace OrdinacijaAPI.Controllers
                 return BadRequest(new { message = "Password must be at least 6 characters." });
             }
 
-            var existingPatients = await _patientRepository.GetAllAsync();
-            if (existingPatients.Any(p => p.Embg == model.Embg.Trim()))
-            {
-                return BadRequest(new { message = "A patient with this EMBG is already registered." });
-            }
+            var embg = model.Embg.Trim();
+            var firstName = model.FirstName.Trim();
+            var lastName = model.LastName.Trim();
 
-            int newPatientId;
-            try
+            var existingPatients = await _patientRepository.GetAllAsync();
+            var existingPatient = existingPatients.FirstOrDefault(p => p.Embg == embg);
+
+            int patientId;
+            bool createdNewPatient = false;
+
+            if (existingPatient != null)
             {
-                var patient = new Patient
+                // Pacientot vekje postoi vo bazata (dodaden od doktor/admin).
+                // Dozvoli kreiranje akaunt samo ako imeto i prezimeto se sovpagjaat.
+                bool nameMatches =
+                    string.Equals(existingPatient.FirstName?.Trim(), firstName, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(existingPatient.LastName?.Trim(), lastName, StringComparison.OrdinalIgnoreCase);
+
+                if (!nameMatches)
                 {
-                    FirstName = model.FirstName.Trim(),
-                    LastName = model.LastName.Trim(),
-                    Embg = model.Embg.Trim(),
-                    Phone = model.Phone ?? string.Empty,
-                    Email = model.Email ?? string.Empty
-                };
-                newPatientId = await _patientRepository.CreateAsync(patient);
+                    return BadRequest(new { message = "The details do not match the patient record with this EMBG. Please check the first name, last name and EMBG." });
+                }
+
+                int existingId = existingPatient.Id ?? 0;
+
+                if (await _userRepository.PatientHasAccountAsync(existingId))
+                {
+                    return BadRequest(new { message = "This patient already has an account. Please sign in." });
+                }
+
+                patientId = existingId;
             }
-            catch (Exception ex)
+            else
             {
-                return StatusCode(500, new { message = "Failed to create patient record: " + ex.Message });
+                try
+                {
+                    var patient = new Patient
+                    {
+                        FirstName = firstName,
+                        LastName = lastName,
+                        Embg = embg,
+                        Phone = model.Phone ?? string.Empty,
+                        Email = model.Email ?? string.Empty
+                    };
+                    patientId = await _patientRepository.CreateAsync(patient);
+                    createdNewPatient = true;
+                }
+                catch (Exception ex)
+                {
+                    return StatusCode(500, new { message = "Failed to create patient record: " + ex.Message });
+                }
             }
 
             try
@@ -92,14 +121,18 @@ namespace OrdinacijaAPI.Controllers
                     Username = username,
                     Password = model.Password,
                     Role = "Patient",
-                    PatientId = newPatientId
+                    PatientId = patientId
                 });
 
-                return Ok(new { Id = newUserId, Username = username, Role = "Patient", PatientId = newPatientId });
+                return Ok(new { Id = newUserId, Username = username, Role = "Patient", PatientId = patientId });
             }
             catch (Exception ex)
             {
-                await _patientRepository.DeleteAsync(newPatientId);
+                // Brishi go pacientot samo ako go sozdadovme vo ovoj povik
+                if (createdNewPatient)
+                {
+                    await _patientRepository.DeleteAsync(patientId);
+                }
                 return StatusCode(500, new { message = "Failed to create user account: " + ex.Message });
             }
         }

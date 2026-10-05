@@ -28,6 +28,15 @@ namespace OrdinacijaAPI.Controllers
             return value == null || value == DBNull.Value ? 0 : Convert.ToInt32(value);
         }
 
+        private static TimeSpan ToTime(FirebirdSql.Data.FirebirdClient.FbDataReader reader, int index, TimeSpan fallback)
+        {
+            if (reader.IsDBNull(index)) return fallback;
+            object value = reader.GetValue(index);
+            if (value is TimeSpan ts) return ts;
+            if (value is DateTime dt) return dt.TimeOfDay;
+            return TimeSpan.TryParse(value.ToString(), out var parsed) ? parsed : fallback;
+        }
+
         [HttpGet]
         public async Task<ActionResult<PublicStats>> Get()
         {
@@ -92,17 +101,22 @@ namespace OrdinacijaAPI.Controllers
                 }
             }
 
-            using (var cmd = new FbCommand("SELECT FIRSTNAME, LASTNAME, SPECIALTY FROM DOCTORS WHERE IS_DELETED = 0 ORDER BY LASTNAME, FIRSTNAME FETCH FIRST 12 ROWS ONLY", conn))
+            using (var cmd = new FbCommand("SELECT FIRSTNAME, LASTNAME, SPECIALTY, WORKSTARTTIME, WORKENDTIME, WORKDAYS FROM DOCTORS WHERE IS_DELETED = 0 ORDER BY LASTNAME, FIRSTNAME", conn))
             using (var reader = await cmd.ExecuteReaderAsync())
             {
                 while (await reader.ReadAsync())
                 {
                     string first = reader.IsDBNull(0) ? string.Empty : reader.GetString(0).Trim();
                     string last = reader.IsDBNull(1) ? string.Empty : reader.GetString(1).Trim();
+                    TimeSpan start = ToTime(reader, 3, new TimeSpan(8, 0, 0));
+                    TimeSpan end = ToTime(reader, 4, new TimeSpan(16, 0, 0));
                     result.Doctors.Add(new PublicDoctor
                     {
                         Name = $"{first} {last}".Trim(),
-                        Specialty = reader.IsDBNull(2) ? string.Empty : reader.GetString(2).Trim()
+                        Specialty = reader.IsDBNull(2) ? string.Empty : reader.GetString(2).Trim(),
+                        WorkStart = start.ToString(@"hh\:mm"),
+                        WorkEnd = end.ToString(@"hh\:mm"),
+                        WorkDays = reader.IsDBNull(5) ? "1,2,3,4,5" : reader.GetString(5).Trim()
                     });
                 }
             }

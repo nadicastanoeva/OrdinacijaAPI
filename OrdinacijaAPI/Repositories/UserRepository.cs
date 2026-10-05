@@ -10,6 +10,7 @@ namespace OrdinacijaAPI.Repositories
         Task<string> GenerateUsernameAsync(string firstName, string lastName);
         Task<int> CreateUserAsync(User user);
         Task<bool> UsernameExistsAsync(string username);
+        Task<bool> PatientHasAccountAsync(int patientId);
         Task<List<int>> GetAdminUserIdsAsync();
         Task<User?> GetByIdAsync(int id);
     }
@@ -57,6 +58,19 @@ namespace OrdinacijaAPI.Repositories
             var query = "SELECT COUNT(*) FROM USERS WHERE USERNAME = @Username";
             using var command = new FbCommand(query, connection);
             command.Parameters.AddWithValue("@Username", username);
+
+            var count = Convert.ToInt32(await command.ExecuteScalarAsync());
+            return count > 0;
+        }
+
+        public async Task<bool> PatientHasAccountAsync(int patientId)
+        {
+            using var connection = new FbConnection(_connectionString);
+            await connection.OpenAsync();
+
+            var query = "SELECT COUNT(*) FROM USERS WHERE PATIENT_ID = @PatientId";
+            using var command = new FbCommand(query, connection);
+            command.Parameters.AddWithValue("@PatientId", patientId);
 
             var count = Convert.ToInt32(await command.ExecuteScalarAsync());
             return count > 0;
